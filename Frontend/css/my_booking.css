@@ -15,6 +15,58 @@
     font-size: 28px;
 }
 
+.booking-lookup-form {
+    margin: 0 0 24px;
+    padding: 18px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 4px 15px rgba(0,0,0,.035);
+}
+
+.booking-lookup-form > label {
+    display: block;
+    margin-bottom: 10px;
+    color: #0b2545;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.booking-lookup-controls { display: flex; gap: 10px; }
+.booking-lookup-input {
+    display: flex;
+    min-width: 0;
+    height: 46px;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    padding: 0 13px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    color: #64748b;
+}
+.booking-lookup-input:focus-within { border-color: #0b2545; box-shadow: 0 0 0 3px rgba(11,37,69,.1); }
+.booking-lookup-input input { width: 100%; height: 100%; border: 0; outline: 0; color: #1e293b; font: inherit; }
+.booking-lookup-controls button {
+    min-height: 46px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 7px;
+    background: #0b2545;
+    color: #fff;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+}
+.booking-lookup-controls button:hover { background: #134074; }
+.booking-lookup-controls .booking-lookup-clear { border: 1px solid #cbd5e1; background: #fff; color: #475569; }
+.booking-lookup-controls .booking-lookup-clear:hover { background: #f1f5f9; }
+.booking-lookup-controls button[hidden] { display: none; }
+.booking-lookup-message { min-height: 16px; margin: 8px 0 0; color: #64748b; font-size: 12px; }
+.lookup-empty { padding: 35px 20px; }
+.lookup-empty h3 { margin: 0 0 8px; color: #0b2545; }
+.lookup-empty p { margin: 0; color: #64748b; }
+
 .booking-item-card {
     background: #fff;
     border-radius: 12px;
@@ -46,6 +98,9 @@
     color: #64748b;
     margin-bottom: 4px;
 }
+
+.booking-info .booking-note { color: #475569; }
+.booking-info .booking-cancellation-reason { color: #b91c1c; }
 
 .booking-status {
     padding: 6px 12px;
@@ -99,6 +154,9 @@
 }
 
 @media(max-width: 768px) {
+    .booking-lookup-controls { flex-wrap: wrap; }
+    .booking-lookup-input { flex-basis: 100%; }
+    .booking-lookup-controls button { flex: 1; }
     .booking-item-card {
         grid-template-columns: 1fr;
     }

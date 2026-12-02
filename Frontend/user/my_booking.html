@@ -37,6 +37,18 @@
 
 <main class="booking-history-container">
     <h2><i class="fa-solid fa-calendar-days"></i> Lịch sử đặt phòng của tôi</h2>
+    <form id="bookingLookupForm" class="booking-lookup-form" role="search">
+        <label for="bookingLookupInput">Tra cứu đơn đặt phòng</label>
+        <div class="booking-lookup-controls">
+            <div class="booking-lookup-input">
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                <input id="bookingLookupInput" type="search" placeholder="Nhập mã đơn hoặc tên phòng" autocomplete="off">
+            </div>
+            <button type="submit"><i class="fa-solid fa-magnifying-glass"></i> Tra cứu</button>
+            <button id="clearBookingLookup" class="booking-lookup-clear" type="button" hidden>Xóa lọc</button>
+        </div>
+        <p id="bookingLookupMessage" class="booking-lookup-message" aria-live="polite"></p>
+    </form>
     
     <div id="bookingListContainer">
         <!-- Danh sách đặt phòng sẽ được render tự động bằng JS -->

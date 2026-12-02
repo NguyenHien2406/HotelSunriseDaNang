@@ -95,9 +95,6 @@ registerForm.addEventListener("submit", async function (event) {
         return;
     }
 
-    // Tạo username tự động từ email (lấy phần trước dấu @ kèm chuỗi ngẫu nhiên để tránh trùng)
-    const username = email.split('@')[0] + "_" + Math.floor(Math.random() * 1000);
-
     try {
         message.style.color = "#2563eb";
         message.textContent = "Đang kết nối đến máy chủ...";
@@ -108,7 +105,6 @@ registerForm.addEventListener("submit", async function (event) {
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                username,
                 fullname,
                 email,
                 phone,

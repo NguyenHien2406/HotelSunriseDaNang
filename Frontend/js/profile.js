@@ -7,7 +7,7 @@ let loggedInUser = JSON.parse(localStorage.getItem("user") || "{}");
 
 // Nếu chưa đăng nhập, chuyển hướng về trang login
 if (!token || !loggedInUser.user_id) {
-  window.location.href = "../login.html";
+  window.location.href = "../../login.html";
 }
 
 let profile = {
@@ -76,8 +76,11 @@ async function renderBookings() {
             let statusClass = '';
             const status = item.booking_status || item.status;
 
-            if (status === 'confirmed' || status === 'pending') {
-                statusBadge = 'Chờ thanh toán';
+            if (status === 'pending') {
+                statusBadge = 'Chờ xác nhận';
+                statusClass = 'pending';
+            } else if (status === 'confirmed') {
+                statusBadge = 'Đã xác nhận · Chờ thanh toán';
                 statusClass = 'pending';
             } else if (status === 'paid' || status === 'completed') {
                 statusBadge = 'Đã thanh toán';
@@ -88,13 +91,15 @@ async function renderBookings() {
             }
 
             let actionBtns = '';
-            if (status === 'confirmed' || status === 'pending') {
+            if (status === 'confirmed') {
                 actionBtns = `
                     <div style="margin-top: 8px; display: flex; gap: 8px;">
                         <button onclick="profilePayBooking('${item.booking_id || item.id}')" style="background: #0284c7; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; font-weight: 600;">Thanh toán ví</button>
                         <button onclick="profileCancelBooking('${item.booking_id || item.id}')" style="background: #fee2e2; color: #b91c1c; border: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; font-weight: 600;">Hủy</button>
                     </div>
                 `;
+            } else if (status === 'pending') {
+                actionBtns = `<div style="margin-top: 8px;"><button onclick="profileCancelBooking('${item.booking_id || item.id}')" style="background: #fee2e2; color: #b91c1c; border: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; font-weight: 600;">Hủy</button></div>`;
             }
 
             const roomName = item.room_name || "Phòng khách sạn Sunrise";
@@ -384,8 +389,8 @@ function initProfile() {
 
   $$("[data-logout]").forEach(button => button.addEventListener("click", () => {
     if (confirm("Bạn có chắc chắn muốn đăng xuất?")) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
+      ["token", "user", "sunriseProfile", "userBookings", "sunriseWallet", "userPayments", "userWalletTxs"]
+        .forEach((key) => localStorage.removeItem(key));
       window.location.href = "../../index.html";
     }
   }));

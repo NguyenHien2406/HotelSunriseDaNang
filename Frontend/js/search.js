@@ -199,8 +199,8 @@ document.addEventListener("DOMContentLoaded", () => {
   if (logoutBtn) {
     logoutBtn.addEventListener("click", () => {
       if (confirm("Bạn có chắc chắn muốn đăng xuất?")) {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
+        ["token", "user", "sunriseProfile", "userBookings", "sunriseWallet", "userPayments", "userWalletTxs"]
+          .forEach((key) => localStorage.removeItem(key));
         window.location.href = "../../index.html";
       }
     });

@@ -507,6 +507,24 @@ button {
     background: transparent;
 }
 
+.booking-field textarea {
+    width: 100%;
+    min-height: 68px;
+    padding: 9px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    outline: none;
+    resize: vertical;
+    color: var(--navy);
+    font: 14px/1.45 'Roboto', sans-serif;
+    background: rgba(255,255,255,.7);
+}
+
+.booking-field textarea:focus {
+    border-color: var(--gold, #c5a880);
+    box-shadow: 0 0 0 3px rgba(197,168,128,.13);
+}
+
 .guest-trigger {
     width: 100%;
     border: none;

@@ -135,10 +135,10 @@ exports.payBookingWithWallet = async (req, res) => {
         }
 
         const booking = bookings[0];
-        if (booking.booking_status === 'paid' || booking.booking_status === 'completed') {
+        if (booking.booking_status !== 'confirmed') {
             await connection.rollback();
             connection.release();
-            return res.status(400).json({ message: "Đơn đặt phòng này đã được thanh toán rồi!" });
+            return res.status(400).json({ message: "Đơn cần được xác nhận trước khi thanh toán." });
         }
 
         // 2. Kiểm tra số dư ví
@@ -157,6 +157,11 @@ exports.payBookingWithWallet = async (req, res) => {
 
         // 4. Cập nhật trạng thái đơn phòng thành 'paid'
         await connection.execute("UPDATE bookings SET booking_status = 'paid' WHERE booking_id = ?", [bookingId]);
+        await connection.execute(
+            `INSERT INTO booking_status_history (booking_id, status, note, changed_by, changed_at)
+             VALUES (?, 'paid', 'Khách hàng thanh toán bằng ví.', ?, NOW())`,
+            [bookingId, userId]
+        );
 
         // 5. Thêm giao dịch trừ tiền vào lịch sử ví (wallet_transactions chuẩn)
         const referenceCode = "#HD-" + Math.floor(100000 + Math.random() * 900000);

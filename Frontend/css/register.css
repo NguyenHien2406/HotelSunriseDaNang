@@ -405,6 +405,21 @@ body {
     margin-bottom: 10px;
 }
 
+.field-error,
+.field-hint {
+    display: block;
+    margin: -7px 8px 9px;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.field-error { color: #c62828; }
+.field-error:empty { display: none; }
+.field-hint { margin-top: -7px; color: var(--muted); }
+.form-group.has-error { border-color: #dc2626; }
+.form-group.has-error:focus-within { box-shadow: 0 0 0 4px rgba(220,38,38,.12); }
+.register-btn:disabled { cursor: wait; opacity: .7; transform: none; }
+
 /* =========================
    REGISTER BUTTON
 ========================= */

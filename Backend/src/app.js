@@ -10,12 +10,16 @@ require('./config/database');
 const authRoutes = require('./routes/authRoutes');
 const bookingRoutes = require('./routes/bookingRoutes'); // <-- 1. Thêm import route đặt phòng
 const walletRoutes = require('./routes/walletRoutes');//
+const adminPageMiddleware = require('./middleware/adminPageMiddleware');
 
 const app = express();
 
 // Middleware
 app.use(express.json());
 app.use(cors());
+
+// Gate admin HTML before static serving: direct URL entry requires the HttpOnly admin session cookie.
+app.use('/Frontend/admin', adminPageMiddleware);
 
 // 1. Phục vụ các file tĩnh trong thư mục Frontend (CSS, JS, assets, các trang con /admin và /user)
 app.use('/Frontend', express.static(path.join(__dirname, '../../Frontend')));

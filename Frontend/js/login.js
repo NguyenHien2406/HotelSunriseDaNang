@@ -5,6 +5,52 @@ document.addEventListener("DOMContentLoaded", function () {
     const passwordInput = document.getElementById("password");
     const rememberMe = document.getElementById("rememberMe");
     const message = document.getElementById("message");
+    const loginTitle = document.getElementById('loginTitle');
+    const loginDescription = document.getElementById('loginDescription');
+    const loginOptions = document.getElementById('loginOptions');
+    const loginTabs = document.querySelectorAll('[data-login-mode]');
+    const socialSection = document.querySelector('.social-section');
+    const registerLink = document.querySelector('.register-link');
+    let loginMode = new URLSearchParams(window.location.search).get('mode') === 'admin' ? 'admin' : 'customer';
+
+    function setLoginMode(mode) {
+        loginMode = mode;
+        const isAdmin = mode === 'admin';
+        loginTabs.forEach((tab) => {
+            const selected = tab.dataset.loginMode === mode;
+            tab.classList.toggle('active', selected);
+            tab.setAttribute('aria-selected', String(selected));
+        });
+        loginTitle.textContent = isAdmin ? 'Đăng nhập quản trị viên' : 'Đăng nhập tài khoản';
+        loginDescription.textContent = isAdmin
+            ? 'Dành cho nhân viên được cấp quyền quản trị'
+            : 'Vui lòng nhập thông tin để tiếp tục';
+        emailInput.type = isAdmin ? 'text' : 'email';
+        emailInput.placeholder = isAdmin ? 'Tên đăng nhập quản trị hoặc email' : 'Email';
+        loginOptions.hidden = isAdmin;
+        socialSection.hidden = isAdmin;
+        registerLink.hidden = isAdmin;
+        message.textContent = '';
+        message.className = '';
+        if (isAdmin) {
+            rememberMe.checked = false;
+        } else {
+            const savedEmail = localStorage.getItem('rememberedEmail');
+            if (savedEmail) {
+                emailInput.value = savedEmail;
+                rememberMe.checked = true;
+            }
+        }
+    }
+
+    loginTabs.forEach((tab) => tab.addEventListener('click', () => {
+        setLoginMode(tab.dataset.loginMode);
+        const url = new URL(window.location.href);
+        if (loginMode === 'admin') url.searchParams.set('mode', 'admin');
+        else url.searchParams.delete('mode');
+        window.history.replaceState({}, '', url);
+    }));
+    setLoginMode(loginMode);
 
     // Hiện / ẩn mật khẩu
     const toggleButtons = document.querySelectorAll(".toggle-password");
@@ -41,8 +87,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     // Lấy tài khoản đã ghi nhớ
-    const savedEmail = localStorage.getItem("rememberedEmail");
-
+    const savedEmail = loginMode === 'customer' ? localStorage.getItem("rememberedEmail") : null;
     if (savedEmail) {
         emailInput.value = savedEmail;
         rememberMe.checked = true;
@@ -67,9 +112,9 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         // Kiểm tra ghi nhớ đăng nhập
-        if (rememberMe.checked) {
+        if (loginMode === 'customer' && rememberMe.checked) {
             localStorage.setItem("rememberedEmail", usernameOrEmail);
-        } else {
+        } else if (loginMode === 'customer') {
             localStorage.removeItem("rememberedEmail");
         }
 
@@ -77,7 +122,8 @@ document.addEventListener("DOMContentLoaded", function () {
             message.textContent = "Đang kết nối đến máy chủ...";
             message.className = "info";
 
-            const response = await fetch('http://localhost:5000/api/auth/login', {
+            const endpoint = loginMode === 'admin' ? '/api/auth/admin-login' : '/api/auth/login';
+            const response = await fetch(endpoint, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
@@ -88,11 +134,17 @@ document.addEventListener("DOMContentLoaded", function () {
             const data = await response.json();
 
             if (response.ok) {
+                    if (loginMode === 'customer' && data.user.role === 'admin') {
+                        message.textContent = 'Đây là tài khoản quản trị. Vui lòng chọn mục Quản trị viên.';
+                        message.className = 'error';
+                        return;
+                    }
                     message.textContent = "Đăng nhập thành công! Đang chuyển hướng...";
                     message.className = "success";
 
                     // --- QUAN TRỌNG: KIỂM TRA ĐỔI TÀI KHOẢN ---
-                    const oldUser = JSON.parse(localStorage.getItem('user') || '{}');
+                    let oldUser = {};
+                    try { oldUser = JSON.parse(localStorage.getItem('user') || '{}'); } catch (_) {}
                     const newUserId = data.user.user_id || data.user.id; // Tùy thuộc vào khóa chính trả về từ DB của bạn (user_id hoặc id)
 
                     if (oldUser.user_id !== newUserId && oldUser.id !== newUserId) {
@@ -107,6 +159,13 @@ document.addEventListener("DOMContentLoaded", function () {
                     localStorage.setItem('token', data.token);
                     localStorage.setItem('user', JSON.stringify(data.user));
                     localStorage.setItem('sunriseProfile', JSON.stringify(data.user));
+                    if (data.user.role === 'admin') {
+                        localStorage.removeItem('sunriseProfile');
+                        localStorage.removeItem('userBookings');
+                        localStorage.removeItem('sunriseWallet');
+                        localStorage.removeItem('userPayments');
+                        localStorage.removeItem('userWalletTxs');
+                    }
 
                     // Chuyển hướng sau 1 giây dựa vào role
                     setTimeout(() => {

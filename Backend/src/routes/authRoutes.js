@@ -4,5 +4,7 @@ const authController = require('../controllers/authController');
 
 router.post('/register', authController.register);
 router.post('/login', authController.login);
+router.post('/admin-login', authController.adminLogin);
+router.post('/admin-logout', authController.adminLogout);
 
 module.exports = router;

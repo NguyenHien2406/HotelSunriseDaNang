@@ -80,7 +80,7 @@
             </p>
         </div>
 
-        <form id="registerForm">
+        <form id="registerForm" novalidate>
 
             <!-- Họ tên -->
             <div class="form-group">
@@ -90,8 +90,10 @@
                        id="fullname"
                        placeholder="Họ và tên"
                        autocomplete="name"
+                       aria-describedby="fullnameError"
                        required>
             </div>
+            <small class="field-error" id="fullnameError"></small>
 
             <!-- Email -->
             <div class="form-group">
@@ -101,8 +103,10 @@
                        id="email"
                        placeholder="Email của bạn"
                        autocomplete="email"
+                       aria-describedby="emailError"
                        required>
             </div>
+            <small class="field-error" id="emailError"></small>
 
             <!-- Số điện thoại -->
             <div class="form-group">
@@ -112,8 +116,10 @@
                        id="phone"
                        placeholder="Số điện thoại"
                        autocomplete="tel"
+                       aria-describedby="phoneError"
                        required>
             </div>
+            <small class="field-error" id="phoneError"></small>
 
             <!-- Mật khẩu -->
             <div class="form-group">
@@ -123,6 +129,7 @@
                        id="password"
                        placeholder="Mật khẩu"
                        autocomplete="new-password"
+                       aria-describedby="passwordHint passwordError"
                        required>
 
                 <button type="button"
@@ -133,6 +140,8 @@
                     <i class="fa-regular fa-eye-slash"></i>
                 </button>
             </div>
+            <small class="field-hint" id="passwordHint">Ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.</small>
+            <small class="field-error" id="passwordError"></small>
 
             <!-- Xác nhận mật khẩu -->
             <div class="form-group">
@@ -142,6 +151,7 @@
                        id="confirmPassword"
                        placeholder="Nhập lại mật khẩu"
                        autocomplete="new-password"
+                       aria-describedby="confirmPasswordError"
                        required>
 
                 <button type="button"
@@ -152,8 +162,9 @@
                     <i class="fa-regular fa-eye-slash"></i>
                 </button>
             </div>
+            <small class="field-error" id="confirmPasswordError"></small>
 
-            <p id="message"></p>
+            <p id="message" role="status" aria-live="polite"></p>
 
             <!-- Nút đăng ký -->
             <button type="submit" class="register-btn">
@@ -198,7 +209,7 @@
 
 </div>
 
-<script src="./Frontend/js/register.js"></script>
+<script src="./Frontend/js/register_form.js"></script>
 
 </body>
 </html>

@@ -185,6 +185,42 @@ body {
     font-size: 16px;
 }
 
+.login-mode-switch {
+    display: flex;
+    gap: 5px;
+    padding: 5px;
+    margin: -12px 0 24px;
+    border: 1px solid #e6ded3;
+    border-radius: 12px;
+    background: #f4efe8;
+}
+
+.login-mode-switch button {
+    min-height: 42px;
+    flex: 1;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #71675d;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    transition: .2s ease;
+}
+
+.login-mode-switch button.active {
+    background: #fff;
+    color: #0b2545;
+    box-shadow: 0 2px 8px rgba(41,37,44,.1);
+}
+
+.login-mode-switch button:focus-visible {
+    outline: 3px solid rgba(217,155,43,.35);
+    outline-offset: 2px;
+}
+
+[hidden] { display: none !important; }
+
 /* Các ô nhập */
 
 .form-group {

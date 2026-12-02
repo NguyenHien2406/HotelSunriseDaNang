@@ -277,8 +277,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
             // Xử lý sự kiện đăng xuất
             document.getElementById("navLogoutBtn").addEventListener("click", function () {
-                localStorage.removeItem("token");
-                localStorage.removeItem("user");
+                ["token", "user", "sunriseProfile", "userBookings", "sunriseWallet", "userPayments", "userWalletTxs"]
+                    .forEach((key) => localStorage.removeItem(key));
                 alert("Đăng xuất thành công!");
                 window.location.reload(); 
             });

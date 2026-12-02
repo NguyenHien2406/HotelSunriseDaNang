@@ -70,11 +70,16 @@
     <section class="form-section">
 
         <div class="form-header">
-            <h1>Đăng nhập tài khoản</h1>
+            <h1 id="loginTitle">Đăng nhập tài khoản</h1>
 
             <div class="header-line"></div>
 
-            <p>Vui lòng nhập thông tin để tiếp tục</p>
+            <p id="loginDescription">Vui lòng nhập thông tin để tiếp tục</p>
+        </div>
+
+        <div class="login-mode-switch" role="tablist" aria-label="Loại tài khoản">
+            <button type="button" class="active" role="tab" aria-selected="true" data-login-mode="customer">Khách hàng</button>
+            <button type="button" role="tab" aria-selected="false" data-login-mode="admin">Quản trị viên</button>
         </div>
 
         <form id="loginForm">
@@ -86,7 +91,7 @@
                 <input
                     type="text"
                     id="email"
-                    placeholder="Email hoặc số điện thoại"
+                    placeholder="Tên đăng nhập hoặc email"
                     autocomplete="username"
                     required>
             </div>
@@ -113,7 +118,7 @@
             </div>
 
             <!-- Ghi nhớ và quên mật khẩu -->
-            <div class="form-options">
+            <div class="form-options" id="loginOptions">
 
                 <label class="remember">
                     <input type="checkbox" id="rememberMe">

@@ -346,7 +346,7 @@ if (bookNowBtn) {
         const token = localStorage.getItem("token");
         if (!token) {
             alert("Vui lòng đăng nhập trước khi đặt phòng!");
-            window.location.href = "../login.html";
+            window.location.href = "../../login.html";
             return;
         }
 
@@ -373,7 +373,8 @@ if (bookNowBtn) {
             adults: guestData.adults,
             children: guestData.children,
             rooms: guestData.rooms,
-            totalPrice: totalPriceValue
+            totalPrice: totalPriceValue,
+            note: document.getElementById('bookingNote')?.value.trim() || ''
         };
 
         try {

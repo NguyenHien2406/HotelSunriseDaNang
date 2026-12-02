@@ -137,3 +137,9 @@ Sơ đồ ERD thể hiện cấu trúc các bảng, khóa chính (Primary Key), 
 <p align="center">
   <i>Hình: Sơ đồ thực thể liên kết cơ sở dữ liệu Hotel Sunrise Đà Nẵng</i>
 </p>
+
+## Cài đặt schema quy trình đặt phòng
+
+Trước khi dùng trang chi tiết đơn và thao tác xác nhận/hủy, chạy một lần file `Backend/database/migrations/001_booking_workflow.sql` trên database `HotelSunrise`. Migration thêm ghi chú khách, lý do hủy, chỉ mục tra cứu lịch phòng và bảng lịch sử trạng thái. Đơn mới được giữ lịch khi ở trạng thái `pending`, `confirmed`, `paid` hoặc `checked_in`; khi hủy, trạng thái `cancelled` giải phóng khoảng ngày đó.
+
+Schema hiện lưu `room_name` thay vì mã phòng vật lý và chưa có bảng tồn kho phòng. Vì vậy kiểm tra xung đột hiện coi mỗi tên phòng là một đơn vị có thể đặt trong cùng khoảng ngày.

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chi tiết đơn đặt phòng - Hotel Sunrise</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/admin_common.css">
+</head>
+<body>
+    <aside>
+        <div class="sidebar-brand"><i class="fa-solid fa-hotel" style="font-size:28px;color:var(--accent-gold)"></i><h2>SUNRISE</h2></div>
+        <ul class="sidebar-menu">
+            <li><a href="dashboard.html"><i class="fa-solid fa-chart-pie"></i> Tổng quan</a></li>
+            <li><a href="room_manage.html"><i class="fa-solid fa-door-closed"></i> Quản lý phòng</a></li>
+            <li class="active"><a href="bookings_manage.html"><i class="fa-solid fa-calendar-check"></i> Quản lý đặt phòng</a></li>
+            <li><a href="customers_manage.html"><i class="fa-solid fa-users"></i> Quản lý khách hàng</a></li>
+            <li><a href="employees_manage.html"><i class="fa-solid fa-user-tie"></i> Quản lý nhân viên</a></li>
+            <li><a href="invoices_manage.html"><i class="fa-solid fa-file-invoice-dollar"></i> Quản lý hóa đơn</a></li>
+        </ul>
+        <div class="sidebar-footer"><button class="btn-logout" onclick="logoutAdmin()"><i class="fa-solid fa-right-from-bracket"></i> Đăng xuất</button></div>
+    </aside>
+    <div class="main-content">
+        <header>
+            <div class="header-title"><h1>Chi tiết đơn đặt phòng</h1><p>Thông tin khách, lịch lưu trú và lịch sử xử lý</p></div>
+            <a class="booking-back-link" href="bookings_manage.html"><i class="fa-solid fa-arrow-left"></i> Danh sách đơn</a>
+        </header>
+        <main class="admin-body booking-detail-body">
+            <p id="bookingDetailMessage" class="booking-detail-message" role="status" aria-live="polite">Đang tải thông tin đơn...</p>
+            <article id="bookingDetail" class="booking-detail-card" hidden>
+                <div class="booking-detail-heading">
+                    <div><span class="booking-detail-overline">MÃ ĐƠN</span><h2 id="detailBookingCode"></h2></div>
+                    <span id="detailStatus" class="status-badge"></span>
+                </div>
+                <div id="detailActions" class="booking-detail-actions" hidden>
+                    <button id="confirmBookingButton" class="btn-primary"><i class="fa-solid fa-check"></i> Xác nhận đơn</button>
+                    <button id="cancelBookingButton" class="booking-cancel-button"><i class="fa-solid fa-xmark"></i> Hủy đơn</button>
+                </div>
+                <section class="booking-detail-section">
+                    <h3>Thông tin khách hàng</h3>
+                    <div class="booking-detail-grid">
+                        <div><small>Họ tên</small><strong id="detailCustomer"></strong></div>
+                        <div><small>Email</small><strong id="detailEmail"></strong></div>
+                        <div><small>Số điện thoại</small><strong id="detailPhone"></strong></div>
+                        <div><small>Số khách / phòng</small><strong id="detailGuests"></strong></div>
+                    </div>
+                </section>
+                <section class="booking-detail-section">
+                    <h3>Thông tin lưu trú</h3>
+                    <div class="booking-detail-grid">
+                        <div><small>Phòng</small><strong id="detailRoom"></strong></div>
+                        <div><small>Nhận phòng</small><strong id="detailCheckIn"></strong></div>
+                        <div><small>Trả phòng</small><strong id="detailCheckOut"></strong></div>
+                        <div><small>Thời điểm đặt</small><strong id="detailCreatedAt"></strong></div>
+                        <div><small>Tổng tiền</small><strong id="detailTotal"></strong></div>
+                    </div>
+                    <div class="booking-detail-note"><small>Ghi chú của khách</small><p id="detailCustomerNote"></p></div>
+                    <div id="detailCancellation" class="booking-detail-cancellation" hidden><small>Lý do hủy</small><p id="detailCancellationReason"></p></div>
+                </section>
+                <section class="booking-detail-section">
+                    <h3>Lịch sử trạng thái</h3>
+                    <ol id="bookingStatusHistory" class="booking-status-history"></ol>
+                </section>
+            </article>
+        </main>
+    </div>
+    <script src="../js/admin_common.js"></script>
+    <script src="../js/admin_booking_detail.js"></script>
+</body>
+</html>

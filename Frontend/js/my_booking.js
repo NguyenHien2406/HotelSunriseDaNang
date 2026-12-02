@@ -6,12 +6,32 @@ const token = localStorage.getItem("token");
 
 // Nếu chưa đăng nhập, chuyển hướng về trang login
 if (!token) {
-    window.location.href = "../login.html";
+    window.location.href = "../../login.html";
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+    const lookupForm = document.getElementById('bookingLookupForm');
+    const lookupInput = document.getElementById('bookingLookupInput');
+    const clearButton = document.getElementById('clearBookingLookup');
+
+    lookupForm?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        renderBookingHistory();
+    });
+    clearButton?.addEventListener('click', () => {
+        lookupInput.value = '';
+        renderBookingHistory();
+        lookupInput.focus();
+    });
+
     renderBookingHistory();
 });
+
+function escapeBookingHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[char]);
+}
 
 async function renderBookingHistory() {
     const container = document.getElementById("bookingListContainer");
@@ -37,37 +57,72 @@ async function renderBookingHistory() {
             return;
         }
 
-        const bookings = result.data;
+        const allBookings = result.data;
+        const lookupInput = document.getElementById('bookingLookupInput');
+        const lookupMessage = document.getElementById('bookingLookupMessage');
+        const clearButton = document.getElementById('clearBookingLookup');
+        const searchTerm = (lookupInput?.value || '').trim().toLocaleLowerCase().replace(/^#/, '');
+        const bookings = searchTerm
+            ? allBookings.filter((item) => [item.booking_code, item.booking_id, item.room_name]
+                .some((value) => String(value || '').toLocaleLowerCase().includes(searchTerm)))
+            : allBookings;
+
+        if (lookupMessage) {
+            lookupMessage.textContent = searchTerm
+                ? (bookings.length ? `Tìm thấy ${bookings.length} đơn phù hợp.` : 'Không tìm thấy đơn đặt phòng phù hợp trong tài khoản này.')
+                : '';
+        }
+        if (clearButton) clearButton.hidden = !searchTerm;
+
+        if (searchTerm && bookings.length === 0) {
+            container.innerHTML = `
+                <div class="empty-history lookup-empty">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <h3>Không tìm thấy đơn đặt phòng</h3>
+                    <p>Hãy kiểm tra lại mã đơn hoặc tên phòng.</p>
+                </div>
+            `;
+            return;
+        }
 
         container.innerHTML = bookings.map(item => {
             let statusBadge = '';
             const status = item.booking_status || item.status;
 
-            if (status === 'confirmed' || status === 'pending') {
-                statusBadge = '<span class="booking-status status-confirmed">Chờ thanh toán</span>';
+            if (status === 'pending') {
+                statusBadge = '<span class="booking-status status-confirmed">Chờ xác nhận</span>';
+            } else if (status === 'confirmed') {
+                statusBadge = '<span class="booking-status status-confirmed">Đã xác nhận · Chờ thanh toán</span>';
             } else if (status === 'paid' || status === 'completed') {
                 statusBadge = '<span class="booking-status" style="background:#dcfce7; color:#15803d;">Đã thanh toán</span>';
             } else if (status === 'cancelled') {
                 statusBadge = '<span class="booking-status status-cancelled">Đã hủy</span>';
+            } else if (status === 'checked_in') {
+                statusBadge = '<span class="booking-status status-completed">Đang lưu trú</span>';
+            } else if (status === 'checked_out' || status === 'completed') {
+                statusBadge = '<span class="booking-status status-completed">Hoàn tất</span>';
             }
 
             let actionButtons = '';
-            if (status === 'confirmed' || status === 'pending') {
+            if (status === 'confirmed') {
                 actionButtons = `
                     <button class="btn-pay-booking" onclick="payBookingFromMyBooking('${item.booking_id || item.id}')" style="background: #0284c7; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 6px;">Thanh toán qua Ví</button>
                     <button class="btn-cancel-booking" onclick="cancelBooking('${item.booking_id || item.id}')">Hủy phòng</button>
                 `;
+            } else if (status === 'pending') {
+                actionButtons = `<button class="btn-cancel-booking" onclick="cancelBooking('${item.booking_id || item.id}')">Hủy phòng</button>`;
             }
 
-            const adultsCount = item.adults || 2;
-            const childrenCount = item.children || 0;
+            const guestCount = item.guest_count || item.adults || 2;
             const roomsCount = item.rooms_count || item.rooms || 1;
             const totalPrice = item.total_amount || item.totalPrice || 0;
-            const roomName = item.room_name || "Phòng khách sạn Sunrise";
+            const roomName = escapeBookingHtml(item.room_name || "Phòng khách sạn Sunrise");
             const checkIn = item.check_in ? item.check_in.split('T')[0] : '';
             const checkOut = item.check_out ? item.check_out.split('T')[0] : '';
-            const imageUrl = item.image_url || '../assets/images/room-deluxe.jpg';
-            const bookingIdCode = item.booking_code || `#SR-${item.booking_id}`;
+            const imageUrl = escapeBookingHtml(item.image_url || '../assets/images/room-deluxe.jpg');
+            const bookingIdCode = escapeBookingHtml(item.booking_code || `#SR-${item.booking_id}`);
+            const safeNote = escapeBookingHtml(item.customer_note);
+            const safeCancellationReason = escapeBookingHtml(item.cancellation_reason);
 
             return `
                 <div class="booking-item-card">
@@ -76,8 +131,10 @@ async function renderBookingHistory() {
                         ${statusBadge}
                         <h3>${roomName}</h3>
                         <p><i class="fa-regular fa-calendar" style="margin-right: 5px;"></i> Nhận phòng: <strong>${checkIn}</strong> — Trả phòng: <strong>${checkOut}</strong></p>
-                        <p><i class="fa-solid fa-users" style="margin-right: 5px;"></i> Số khách: <strong>${adultsCount} người lớn</strong> · Số phòng: <strong>${roomsCount} phòng</strong></p>
+                        <p><i class="fa-solid fa-users" style="margin-right: 5px;"></i> Số khách: <strong>${guestCount}</strong> · Số phòng: <strong>${roomsCount} phòng</strong></p>
                         <p style="font-size: 12px; color: #94a3b8;">Mã đặt phòng: ${bookingIdCode}</p>
+                        ${item.customer_note ? `<p class="booking-note">Ghi chú: ${safeNote}</p>` : ''}
+                        ${status === 'cancelled' && item.cancellation_reason ? `<p class="booking-cancellation-reason">Lý do hủy: ${safeCancellationReason}</p>` : ''}
                     </div>
                     <div class="booking-action-col">
                         <div>
