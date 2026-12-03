@@ -2,30 +2,52 @@
 // SUNRISE HOTEL - ROOM DETAIL JAVASCRIPT (MYSQL API & AUTH)
 // =========================================
 
+const API_BASE = "http://localhost:5000/api";
+
 document.addEventListener("DOMContentLoaded", () => {
-    // 1. Kiểm tra và đồng bộ trạng thái đăng nhập trên Header
     const token = localStorage.getItem("token");
     const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const displayName = user.full_name || user.fullName || user.fullname || user.username;
 
-    if (token && user.full_name) {
-        // Tìm vùng chứa nút đăng nhập/đăng ký trên header để thay thế bằng thông tin tài khoản
+    if (token && displayName) {
         const authButtons = document.querySelector(".header-right, .nav-right, .auth-buttons, .header-actions");
         if (authButtons) {
             authButtons.innerHTML = `
                 <a href="profile.html" style="display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--navy, #0b2545); font-weight: 600;">
                     <i class="fa-solid fa-user-circle" style="font-size: 20px;"></i>
-                    <span>${user.full_name}</span>
+                    <span>${displayName}</span>
                 </a>
             `;
         }
     }
 
-    // Khởi tạo gallery và tính tiền mặc định
+    const categoryEl = document.querySelector(".room-category");
+    const titleEl = document.querySelector(".room-information h2");
+    const descEl = document.querySelector(".room-short-description");
+    const breadcrumbSpan = document.querySelector(".breadcrumb span");
+
+    if (categoryEl) categoryEl.textContent = currentRoom.category;
+    if (titleEl) titleEl.textContent = currentRoom.name;
+    if (descEl) descEl.textContent = currentRoom.desc;
+    if (breadcrumbSpan) breadcrumbSpan.textContent = currentRoom.name;
+
+    const specsItems = document.querySelectorAll(".room-specs .spec-item");
+    if (specsItems.length >= 3) {
+        specsItems[0].querySelector("strong").textContent = currentRoom.specs.size;
+        specsItems[1].querySelector("strong").textContent = currentRoom.specs.bed;
+        specsItems[2].querySelector("strong").textContent = currentRoom.specs.capacity;
+    }
+
+    const priceDisplay = document.querySelector(".price-summary strong");
+    if (priceDisplay) priceDisplay.textContent = roomPrice.toLocaleString("vi-VN") + "đ";
+
+    const mobilePrice = document.querySelector(".room-price-mobile strong");
+    if (mobilePrice) mobilePrice.innerHTML = `${roomPrice.toLocaleString("vi-VN")}đ <small>/ đêm</small>`;
+
     showImage(0);
     calculatePrice();
 });
 
-// 2. MENU MOBILE
 const menuToggle = document.getElementById("menuToggle");
 const navMenu = document.getElementById("navMenu");
 
@@ -35,11 +57,9 @@ if (menuToggle && navMenu) {
     });
 }
 
-// 3. ĐỌC THAM SỐ LOẠI PHÒNG TỪ URL VÀ CẬP NHẬT DỮ LIỆU ĐỘNG
 const urlParams = new URLSearchParams(window.location.search);
-const roomType = urlParams.get("type") || "deluxe"; // Mặc định là deluxe nếu không có
+const roomType = urlParams.get("type") || "deluxe";
 
-// Dữ liệu chi tiết cho từng loại phòng
 const roomsDataMap = {
     standard: {
         category: "PHÒNG TIÊU CHUẨN",
@@ -99,33 +119,6 @@ const currentRoom = roomsDataMap[roomType] || roomsDataMap["deluxe"];
 const galleryImages = currentRoom.images;
 const roomPrice = currentRoom.price;
 
-// Gán thông tin động lên giao diện
-document.addEventListener("DOMContentLoaded", () => {
-    const categoryEl = document.querySelector(".room-category");
-    const titleEl = document.querySelector(".room-information h2");
-    const descEl = document.querySelector(".room-short-description");
-    const breadcrumbSpan = document.querySelector(".breadcrumb span");
-    
-    if (categoryEl) categoryEl.textContent = currentRoom.category;
-    if (titleEl) titleEl.textContent = currentRoom.name;
-    if (descEl) descEl.textContent = currentRoom.desc;
-    if (breadcrumbSpan) breadcrumbSpan.textContent = currentRoom.name;
-
-    const specsItems = document.querySelectorAll(".room-specs .spec-item");
-    if (specsItems.length >= 3) {
-        specsItems[0].querySelector("strong").textContent = currentRoom.specs.size;
-        specsItems[1].querySelector("strong").textContent = currentRoom.specs.bed;
-        specsItems[2].querySelector("strong").textContent = currentRoom.specs.capacity;
-    }
-
-    const priceDisplay = document.querySelector(".price-summary strong");
-    if (priceDisplay) priceDisplay.textContent = roomPrice.toLocaleString("vi-VN") + "đ";
-
-    const mobilePrice = document.querySelector(".room-price-mobile strong");
-    if (mobilePrice) mobilePrice.innerHTML = `${roomPrice.toLocaleString("vi-VN")}đ <small>/ đêm</small>`;
-});
-
-// 4. IMAGE GALLERY
 let currentImageIndex = 0;
 const mainImage = document.getElementById("mainImage");
 const thumbnails = document.querySelectorAll(".thumbnail");
@@ -171,7 +164,6 @@ const nextBtn = document.getElementById("nextImage");
 if (prevBtn) prevBtn.addEventListener("click", () => showImage(currentImageIndex - 1));
 if (nextBtn) nextBtn.addEventListener("click", () => showImage(currentImageIndex + 1));
 
-// 5. LIGHTBOX
 const lightbox = document.getElementById("lightbox");
 const zoomBtn = document.getElementById("zoomImage");
 const closeLightboxBtn = document.getElementById("closeLightbox");
@@ -211,7 +203,6 @@ document.addEventListener("keydown", (event) => {
     if (event.key === "ArrowRight") showImage(currentImageIndex + 1);
 });
 
-// 6. GUEST SELECTOR
 const guestTrigger = document.getElementById("guestTrigger");
 const guestDropdown = document.getElementById("guestDropdown");
 const guestDone = document.getElementById("guestDone");
@@ -265,7 +256,6 @@ function updateGuestSummary() {
     }
 }
 
-// 7. DATE PICKER AND PRICE CALCULATION
 const checkIn = document.getElementById("checkIn");
 const checkOut = document.getElementById("checkOut");
 
@@ -339,11 +329,12 @@ if (checkOut) {
     checkOut.addEventListener("change", calculatePrice);
 }
 
-// 8. BOOKING BUTTON - Gửi trực tiếp API Backend lưu vào Database MySQL
 const bookNowBtn = document.getElementById("bookNow");
 if (bookNowBtn) {
     bookNowBtn.addEventListener("click", async () => {
         const token = localStorage.getItem("token");
+        const user = JSON.parse(localStorage.getItem("user") || "{}");
+
         if (!token) {
             alert("Vui lòng đăng nhập trước khi đặt phòng!");
             window.location.href = "../login.html";
@@ -366,29 +357,36 @@ if (bookNowBtn) {
         const totalPriceValue = roomPrice * guestData.rooms * nights;
 
         const bookingData = {
+            user_id: user.user_id ?? user.id ?? null,
             roomName: currentRoom.name,
+            room_name: currentRoom.name,
             image: currentRoom.images[0].main,
+            image_url: currentRoom.images[0].main,
             checkIn: checkIn.value,
             checkOut: checkOut.value,
+            check_in: checkIn.value,
+            check_out: checkOut.value,
             adults: guestData.adults,
             children: guestData.children,
             rooms: guestData.rooms,
-            totalPrice: totalPriceValue
+            rooms_count: guestData.rooms,
+            totalPrice: totalPriceValue,
+            total_amount: totalPriceValue
         };
 
         try {
-            const response = await fetch('http://localhost:5000/api/bookings', {
-                method: 'POST',
+            const response = await fetch(`${API_BASE}/bookings`, {
+                method: "POST",
                 headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${token}`
                 },
                 body: JSON.stringify(bookingData)
             });
 
             const result = await response.json();
 
-            if (response.ok && result.success) {
+            if (response.ok && result.success !== false) {
                 alert("Đặt phòng thành công! Chuyển hướng đến lịch sử đặt phòng...");
                 window.location.href = "my_booking.html";
             } else {

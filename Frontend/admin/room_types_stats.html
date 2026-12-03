@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thống kê Loại phòng - Hotel Sunrise Đà Nẵng</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/room_types_stats.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+    <aside class="st-sidebar">
+        <div class="st-brand">
+            <div class="st-logo"><i class="fa-solid fa-hotel"></i></div>
+            <span>SUNRISE</span>
+        </div>
+
+        <nav class="st-menu">
+            <a href="dashboard.html" class="st-link">
+                <i class="fa-solid fa-table-cells-large"></i>
+                <span>Tổng quan</span>
+            </a>
+            <a href="revenue_stats.html" class="st-link">
+                <i class="fa-solid fa-chart-line"></i>
+                <span>Thống kê doanh thu</span>
+            </a>
+            <a href="bookings_stats.html" class="st-link">
+                <i class="fa-solid fa-chart-column"></i>
+                <span>Thống kê đặt phòng</span>
+            </a>
+            <a href="room_status_stats.html" class="st-link">
+                <i class="fa-solid fa-bed"></i>
+                <span>Thống kê tình trạng phòng</span>
+            </a>
+            <a href="customers_stats.html" class="st-link">
+                <i class="fa-regular fa-user"></i>
+                <span>Thống kê khách hàng</span>
+            </a>
+            <a href="room_types_stats.html" class="st-link active">
+                <i class="fa-solid fa-layer-group"></i>
+                <span>Thống kê loại phòng</span>
+            </a>
+        </nav>
+
+        <div class="st-foot">
+            <button type="button" class="st-logout" id="btnLogout">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Đăng xuất</span>
+            </button>
+        </div>
+    </aside>
+
+    <div class="st-main">
+        <header class="st-topbar">
+            <div>
+                <h1>Thống kê loại phòng</h1>
+                <small id="currentDateText">Hôm nay</small>
+            </div>
+            <div class="st-admin">
+                <img id="adminAvatar" src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop" alt="Admin">
+                <div>
+                    <strong id="adminName">Quản trị viên</strong>
+                    <small id="adminRole">Admin</small>
+                </div>
+            </div>
+        </header>
+
+        <main class="st-container">
+            <!-- 4 THẺ CHỈ SỐ THEO LOẠI PHÒNG -->
+            <section class="st-kpi-4">
+                <div class="st-card">
+                    <div class="kpi-head">
+                        <span>Số loại phòng</span>
+                        <i class="fa-solid fa-layer-group ico-indigo"></i>
+                    </div>
+                    <strong id="statTotalRoomTypes">0</strong>
+                    <small>Các hạng phòng hiện có</small>
+                </div>
+
+                <div class="st-card">
+                    <div class="kpi-head">
+                        <span>Loại phòng doanh thu cao nhất</span>
+                        <i class="fa-solid fa-crown ico-amber"></i>
+                    </div>
+                    <strong id="statTopRevenueType" class="txt-amber">--</strong>
+                    <small id="noteTopRevenueType">0đ</small>
+                </div>
+
+                <div class="st-card">
+                    <div class="kpi-head">
+                        <span>Loại phòng đặt nhiều nhất</span>
+                        <i class="fa-solid fa-fire ico-green"></i>
+                    </div>
+                    <strong id="statTopBookingsType" class="txt-green">--</strong>
+                    <small id="noteTopBookingsType">0 lượt đặt</small>
+                </div>
+
+                <div class="st-card">
+                    <div class="kpi-head">
+                        <span>Tổng đêm phòng (Room Nights)</span>
+                        <i class="fa-solid fa-moon ico-blue"></i>
+                    </div>
+                    <strong id="statTotalRoomNights" class="txt-blue">0</strong>
+                    <small>Từ các đơn đặt phòng hợp lệ</small>
+                </div>
+            </section>
+
+            <!-- BIỂU ĐỒ DOANH THU THEO LOẠI PHÒNG (TRÁI) + CƠ CẤU LƯỢT ĐẶT (PHẢI) -->
+            <section class="st-charts-2">
+                <div class="st-card">
+                    <div class="card-top">
+                        <div>
+                            <h3>Doanh thu theo loại phòng</h3>
+                            <small>So sánh tổng doanh thu đóng góp giữa các loại phòng</small>
+                        </div>
+                    </div>
+                    <div class="chart-box">
+                        <canvas id="roomTypeRevenueChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="st-card">
+                    <div class="card-top">
+                        <div>
+                            <h3>Tỷ trọng lượt đặt theo loại phòng</h3>
+                            <small>Cơ cấu % lượt đặt phòng giữa từng hạng phòng</small>
+                        </div>
+                    </div>
+                    <div class="chart-box">
+                        <canvas id="roomTypeShareDonut"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BẢNG CHI TIẾT HIỆU SUẤT TỪNG LOẠI PHÒNG -->
+            <section class="st-card">
+                <div class="table-toolbar">
+                    <div>
+                        <h3>Bảng thống kê chi tiết theo loại phòng</h3>
+                        <small>Đối chiếu số phòng, lượt đặt, số đêm phòng, doanh thu và tỷ trọng đóng góp</small>
+                    </div>
+                    <div class="search-wrap">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" id="roomTypeSearchInput" placeholder="Tìm tên loại phòng...">
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table class="st-table">
+                        <thead>
+                            <tr>
+                                <th>Loại phòng</th>
+                                <th>Số phòng</th>
+                                <th>Số lượt đặt</th>
+                                <th>Tổng đêm</th>
+                                <th>Doanh thu</th>
+                                <th>Tỷ trọng doanh thu</th>
+                            </tr>
+                        </thead>
+                        <tbody id="roomTypesStatsTableBody">
+                            <tr><td colspan="6" class="empty-td">Chưa có dữ liệu loại phòng.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="../js/room_types_stats.js"></script>
+</body>
+</html>

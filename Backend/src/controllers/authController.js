@@ -86,3 +86,31 @@ exports.login = async (req, res) => {
         res.status(500).json({ message: "Lỗi Server, vui lòng thử lại sau." });
     }
 };
+// 3. LẤY DANH SÁCH NGƯỜI DÙNG / KHÁCH HÀNG KÈM SỐ DƯ VÍ
+exports.getAllUsers = async (req, res) => {
+    try {
+        const [users] = await pool.execute(
+            `SELECT 
+                u.user_id, 
+                u.username, 
+                u.full_name, 
+                u.email, 
+                u.phone, 
+                u.role, 
+                u.status,
+                COALESCE(wa.balance, 0) AS wallet_balance
+             FROM users u
+             LEFT JOIN wallet_accounts wa ON u.user_id = wa.user_id
+             ORDER BY u.user_id DESC`
+        );
+
+        res.json({
+            success: true,
+            users,
+            data: users
+        });
+    } catch (error) {
+        console.error("Lỗi lấy danh sách người dùng:", error);
+        res.status(500).json({ message: "Lỗi Server, vui lòng thử lại sau." });
+    }
+};

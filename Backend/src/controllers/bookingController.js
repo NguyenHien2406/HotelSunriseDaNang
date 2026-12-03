@@ -1,12 +1,40 @@
-const pool = require('../config/database'); // Hoặc '../config/db' tùy tên file cấu hình của bạn
+const pool = require('../config/database');
 
-// 1. LẤY DANH SÁCH ĐẶT PHÒNG CỦA USER ĐANG ĐĂNG NHẬP
+// 1. LẤY DANH SÁCH ĐẶT PHÒNG (ADMIN LẤY TẤT CẢ, USER LẤY CỦA CHÍNH MÌNH)
 exports.getUserBookings = async (req, res) => {
     try {
-        const userId = req.user.user_id; // Lấy từ token đã qua middleware
+        const userId = req.user.user_id ?? req.user.id;
+        const role = String(req.user.role || '').trim().toLowerCase();
+
+        if (role === 'admin') {
+            let bookings;
+            try {
+                const [rows] = await pool.execute(
+                    `SELECT 
+                        b.*,
+                        u.full_name AS customer_full_name,
+                        u.username AS customer_username,
+                        u.phone AS customer_phone,
+                        u.email AS customer_email,
+                        u.role AS user_role
+                     FROM bookings b
+                     LEFT JOIN users u ON b.user_id = u.user_id
+                     ORDER BY b.created_at DESC, b.booking_id DESC`
+                );
+                bookings = rows;
+            } catch (joinErr) {
+                // Fallback nếu tên khóa chính của bảng users là id hoặc chưa có cột role/phone
+                const [rows] = await pool.execute(
+                    `SELECT * FROM bookings ORDER BY created_at DESC, booking_id DESC`
+                );
+                bookings = rows;
+            }
+
+            return res.json({ success: true, data: bookings });
+        }
 
         const [bookings] = await pool.execute(
-            `SELECT * FROM bookings WHERE user_id = ? ORDER BY created_at DESC`,
+            `SELECT * FROM bookings WHERE user_id = ? ORDER BY created_at DESC, booking_id DESC`,
             [userId]
         );
 
@@ -20,10 +48,9 @@ exports.getUserBookings = async (req, res) => {
 // 2. TẠO ĐƠN ĐẶT PHÒNG MỚI
 exports.createBooking = async (req, res) => {
     try {
-        const userId = req.user.user_id;
+        const userId = req.user.user_id ?? req.user.id;
         const { roomName, checkIn, checkOut, adults, children, rooms, totalPrice, image } = req.body;
 
-        // Tạo mã đặt phòng ngẫu nhiên
         const bookingCode = "SR-" + Math.floor(100000 + Math.random() * 900000);
         const guestCount = Number(adults || 2) + Number(children || 0);
 
@@ -45,13 +72,12 @@ exports.createBooking = async (req, res) => {
             image || 'https://images.unsplash.com/photo-1611892440504-42a792e24d32?w=400&auto=format&fit=crop'
         ]);
 
-        res.status(201).json({ 
-            success: true, 
-            message: "Đặt phòng thành công!", 
+        res.status(201).json({
+            success: true,
+            message: "Đặt phòng thành công!",
             bookingId: result.insertId,
-            bookingCode 
+            bookingCode
         });
-
     } catch (error) {
         console.error("Lỗi tạo đơn đặt phòng:", error);
         res.status(500).json({ message: "Lỗi Server, vui lòng thử lại sau." });
@@ -61,17 +87,28 @@ exports.createBooking = async (req, res) => {
 // 3. HỦY ĐƠN ĐẶT PHÒNG
 exports.cancelBooking = async (req, res) => {
     try {
-        const userId = req.user.user_id;
+        const userId = req.user.user_id ?? req.user.id;
+        const role = String(req.user.role || '').trim().toLowerCase();
         const bookingId = req.params.id;
 
-        // Kiểm tra xem đơn đặt phòng có thuộc về user này không
-        const [bookings] = await pool.execute(
-            'SELECT * FROM bookings WHERE (booking_id = ? OR booking_code = ?) AND user_id = ?',
-            [bookingId, bookingId, userId]
-        );
+        if (role === 'admin') {
+            const [bookings] = await pool.execute(
+                'SELECT * FROM bookings WHERE booking_id = ? OR booking_code = ?',
+                [bookingId, bookingId]
+            );
 
-        if (bookings.length === 0) {
-            return res.status(404).json({ message: "Không tìm thấy đơn đặt phòng hoặc bạn không có quyền hủy!" });
+            if (bookings.length === 0) {
+                return res.status(404).json({ message: "Không tìm thấy đơn đặt phòng!" });
+            }
+        } else {
+            const [bookings] = await pool.execute(
+                'SELECT * FROM bookings WHERE (booking_id = ? OR booking_code = ?) AND user_id = ?',
+                [bookingId, bookingId, userId]
+            );
+
+            if (bookings.length === 0) {
+                return res.status(404).json({ message: "Không tìm thấy đơn đặt phòng hoặc bạn không có quyền hủy!" });
+            }
         }
 
         await pool.execute(
@@ -80,7 +117,6 @@ exports.cancelBooking = async (req, res) => {
         );
 
         res.json({ success: true, message: "Đã hủy đơn đặt phòng thành công." });
-
     } catch (error) {
         console.error("Lỗi hủy đặt phòng:", error);
         res.status(500).json({ message: "Lỗi Server, vui lòng thử lại sau." });

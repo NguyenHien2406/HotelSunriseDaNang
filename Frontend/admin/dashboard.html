@@ -4,148 +4,268 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tổng quan Quản trị - Hotel Sunrise Đà Nẵng</title>
-    <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-    <!-- Liên kết file CSS riêng biệt -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/dashboard.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
 
-    <!-- SIDEBAR NAVIGATION -->
-    <aside>
-        <div class="sidebar-brand">
-            <i class="fa-solid fa-hotel" style="font-size: 28px; color: var(--accent-gold);"></i>
-            <h2>SUNRISE</h2>
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+        <div class="sidebar-logo">
+            <div class="logo-mark"><i class="fa-solid fa-hotel"></i></div>
+            <span>SUNRISE</span>
         </div>
-        <ul class="sidebar-menu">
-            <li class="active"><a href="dashboard.html"><i class="fa-solid fa-chart-pie"></i> Tổng quan</a></li>
-            <li><a href="room_manage.html"><i class="fa-solid fa-door-closed"></i> Quản lý phòng</a></li>
-            <li><a href="bookings_manage.html"><i class="fa-solid fa-calendar-check"></i> Quản lý đặt phòng</a></li>
-            <li><a href="customers_manage.html"><i class="fa-solid fa-users"></i> Quản lý khách hàng</a></li>
-            <li><a href="employees_manage.html"><i class="fa-solid fa-user-tie"></i> Quản lý nhân viên</a></li>
-            <li><a href="invoices_manage.html"><i class="fa-solid fa-file-invoice-dollar"></i> Quản lý hóa đơn</a></li>
-        </ul>
-        <div class="sidebar-footer">
-            <button class="btn-logout" onclick="logoutAdmin()">
-                <i class="fa-solid fa-right-from-bracket"></i> Đăng xuất
+
+        <nav class="sidebar-nav">
+            <a href="dashboard.html" class="nav-item active">
+                <i class="fa-solid fa-table-cells-large"></i>
+                <span>Tổng quan</span>
+            </a>
+            <a href="revenue_stats.html" class="nav-item">
+                <i class="fa-solid fa-chart-line"></i>
+                <span>Thống kê doanh thu</span>
+            </a>
+            <a href="bookings_stats.html" class="nav-item">
+                <i class="fa-solid fa-chart-column"></i>
+                <span>Thống kê đặt phòng</span>
+            </a>
+            <a href="room_status_stats.html" class="nav-item">
+                <i class="fa-solid fa-bed"></i>
+                <span>Thống kê tình trạng phòng</span>
+            </a>
+            <a href="customers_stats.html" class="nav-item">
+                <i class="fa-regular fa-user"></i>
+                <span>Thống kê khách hàng</span>
+            </a>
+            <a href="room_types_stats.html" class="nav-item">
+                <i class="fa-solid fa-layer-group"></i>
+                <span>Thống kê loại phòng</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <button type="button" class="logout-link" id="btnLogout">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Đăng xuất</span>
             </button>
         </div>
     </aside>
 
-    <!-- MAIN CONTENT -->
-    <div class="main-content">
-        <!-- HEADER -->
-        <header>
-            <div class="header-title">
-                <h1>Hệ thống Quản trị Khách sạn</h1>
-                <p>Trang tổng quan hệ thống Sunrise Đà Nẵng</p>
+    <!-- MAIN WRAPPER -->
+    <div class="workspace">
+        <!-- TOPBAR -->
+        <header class="topbar">
+            <div class="topbar-left">
+                <h1 class="page-title">Tổng quan</h1>
+                <span class="date-pill" id="currentDateBadge">Hôm nay</span>
             </div>
-            <div class="header-admin">
-                <img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop" alt="Admin" class="admin-avatar">
-                <div class="admin-info">
-                    <span>Admin Hệ thống</span>
-                    <small>Quản trị viên</small>
+
+            <div class="topbar-right">
+                <div class="search-box">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="quickSearchInput" placeholder="Tìm đơn, khách hàng, phòng...">
+                </div>
+                <button type="button" class="icon-btn" title="Thông báo">
+                    <i class="fa-regular fa-bell"></i>
+                </button>
+                <div class="profile-chip">
+                    <img id="adminAvatar" src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop" alt="Admin">
+                    <div class="profile-meta">
+                        <strong id="adminName">Quản trị viên</strong>
+                        <small id="adminRole">Admin</small>
+                    </div>
                 </div>
             </div>
         </header>
 
-        <!-- DASHBOARD BODY -->
-        <div class="dashboard-body">
-            <!-- Welcome Banner -->
-            <div class="welcome-banner">
-                <div class="date-badge"><i class="fa-regular fa-calendar"></i> Thứ Sáu, 14/11/2026</div>
-                <h2>Chào mừng trở lại, Admin!</h2>
-                <p>Chúc bạn có một ngày làm việc hiệu quả và quản lý khách sạn mượt mà.</p>
-            </div>
-
-            <!-- Stats Grid -->
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <div class="stat-info">
-                        <h4>Tổng số phòng</h4>
-                        <h2>120</h2>
-                        <span><i class="fa-solid fa-arrow-up"></i> +0%</span>
-                    </div>
-                    <div class="stat-icon bg-blue"><i class="fa-solid fa-bed"></i></div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-info">
-                        <h4>Lượt đặt phòng (Tháng)</h4>
-                        <h2>842</h2>
-                        <span><i class="fa-solid fa-arrow-up"></i> +12.5%</span>
-                    </div>
-                    <div class="stat-icon bg-yellow"><i class="fa-solid fa-calendar-days"></i></div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-info">
-                        <h4>Doanh thu (Tháng)</h4>
-                        <h2>1,28 Tỷ VNĐ</h2>
-                        <span><i class="fa-solid fa-arrow-up"></i> +15.8%</span>
-                    </div>
-                    <div class="stat-icon bg-green"><i class="fa-solid fa-wallet"></i></div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-info">
-                        <h4>Khách hàng</h4>
-                        <h2>5.420</h2>
-                        <span><i class="fa-solid fa-arrow-up"></i> +8.3%</span>
-                    </div>
-                    <div class="stat-icon bg-purple"><i class="fa-solid fa-users"></i></div>
-                </div>
-            </div>
-
-            <!-- Content Grid: Chart & Recent Bookings -->
-            <div class="content-grid">
-                <!-- Biểu đồ doanh thu mô phỏng -->
-                <div class="card">
-                    <div class="card-header">
-                        <h3>Doanh thu theo tháng</h3>
-                        <div style="font-size: 12px; color: var(--text-muted);">Năm 2026</div>
-                    </div>
-                    <div style="height: 250px; display: flex; align-items: center; justify-content: center; background: #f8fafc; border-radius: 8px; border: 1px dashed var(--border-color);">
-                        <p style="color: var(--text-muted); font-size: 14px;"><i class="fa-solid fa-chart-line" style="font-size: 24px; display: block; text-align: center; margin-bottom: 8px; color: #0284c7;"></i> Biểu đồ thống kê doanh thu trực quan</p>
-                    </div>
-                </div>
-
-                <!-- Đặt phòng gần đây -->
-                <div class="card">
-                    <div class="card-header">
-                        <h3>Đặt phòng gần đây</h3>
-                        <a href="bookings_manage.html">Xem tất cả &rarr;</a>
-                    </div>
-                    <div class="recent-bookings-list">
-                        <div class="recent-booking-item">
-                            <div class="rb-info">
-                                <h5>Nguyễn Văn A</h5>
-                                <p>15/11 - 17/11/2026</p>
+        <!-- CONTENT BODY -->
+        <main class="content-area">
+            <div class="bento-grid">
+                <!-- CỘT TRÁI -->
+                <div class="col-main">
+                    <!-- 3 KPI CHÍNH -->
+                    <div class="kpi-row-3">
+                        <div class="panel kpi-card">
+                            <div class="kpi-value" id="statTotalRevenue">0đ</div>
+                            <div class="kpi-foot">
+                                <span>Tổng doanh thu</span>
+                                <span class="trend-pill up" id="statRevenueTrend">↑ 100%</span>
                             </div>
-                            <span class="badge badge-confirmed">Đã xác nhận</span>
-                            <strong>4.500.000đ</strong>
                         </div>
-                        <div class="recent-booking-item">
-                            <div class="rb-info">
-                                <h5>Trần Thị B</h5>
-                                <p>14/11 - 16/11/2026</p>
+
+                        <div class="panel kpi-card">
+                            <div class="kpi-value" id="statTotalBookings">0</div>
+                            <div class="kpi-foot">
+                                <span>Tổng lượt đặt phòng</span>
+                                <span class="trend-pill neutral" id="statBookingsSub">Đơn phát sinh</span>
                             </div>
-                            <span class="badge badge-active">Đang ở</span>
-                            <strong>3.800.000đ</strong>
                         </div>
-                        <div class="recent-booking-item">
-                            <div class="rb-info">
-                                <h5>Lê Minh C</h5>
-                                <p>13/11 - 15/11/2026</p>
+
+                        <div class="panel kpi-card">
+                            <div class="kpi-value" id="statTotalCustomers">0</div>
+                            <div class="kpi-foot">
+                                <span>Tổng khách hàng</span>
+                                <span class="trend-pill up" id="statCustomersSub">Tài khoản user</span>
                             </div>
-                            <span class="badge badge-pending">Chờ xác nhận</span>
-                            <strong>3.200.000đ</strong>
                         </div>
                     </div>
+
+                    <!-- 4 CHỈ SỐ PHÒNG & CHỜ XÁC NHẬN (ĐỦ 7 CHỈ SỐ TỔNG QUAN) -->
+                    <div class="kpi-row-4">
+                        <div class="panel mini-kpi">
+                            <span class="mini-label">Tổng số phòng</span>
+                            <strong class="mini-num" id="statTotalRooms">0</strong>
+                        </div>
+                        <div class="panel mini-kpi">
+                            <span class="mini-label">Đang sử dụng</span>
+                            <strong class="mini-num text-indigo" id="statOccupiedRooms">0</strong>
+                        </div>
+                        <div class="panel mini-kpi">
+                            <span class="mini-label">Còn trống</span>
+                            <strong class="mini-num text-emerald" id="statAvailableRooms">0</strong>
+                        </div>
+                        <div class="panel mini-kpi">
+                            <span class="mini-label">Chờ xác nhận</span>
+                            <strong class="mini-num text-amber" id="statPendingBookings">0</strong>
+                        </div>
+                    </div>
+
+                    <!-- BIỂU ĐỒ THỐNG KÊ THEO THÁNG / NGÀY -->
+                    <div class="panel chart-panel">
+                        <div class="panel-head">
+                            <h3>Thống kê lượt đặt & doanh thu</h3>
+                            <select id="chartPeriodSelect" class="select-pill">
+                                <option value="month" selected>Theo tháng</option>
+                                <option value="day">Theo ngày</option>
+                            </select>
+                        </div>
+                        <div class="chart-wrap">
+                            <canvas id="overviewTrendChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- TRẠNG THÁI PHÒNG & ĐƠN HÔM NAY + NHẬN / TRẢ PHÒNG -->
+                    <div class="bottom-split">
+                        <div class="panel progress-panel">
+                            <div class="panel-head">
+                                <h3>Trạng thái phòng & đơn hôm nay</h3>
+                            </div>
+
+                            <div class="progress-group">
+                                <div class="progress-row">
+                                    <div class="bar-track">
+                                        <div class="bar-fill fill-amber" id="barPending" style="width: 35%"></div>
+                                    </div>
+                                </div>
+                                <div class="progress-row">
+                                    <div class="bar-track">
+                                        <div class="bar-fill fill-indigo" id="barActive" style="width: 55%"></div>
+                                    </div>
+                                </div>
+                                <div class="progress-row">
+                                    <div class="bar-track">
+                                        <div class="bar-fill fill-emerald" id="barCompleted" style="width: 75%"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="legend-metrics">
+                                <div class="legend-col">
+                                    <span class="dot dot-amber">Chờ xác nhận</span>
+                                    <strong id="countPendingLegend">0</strong>
+                                </div>
+                                <div class="legend-col">
+                                    <span class="dot dot-indigo">Đang sử dụng</span>
+                                    <strong id="countActiveLegend">0</strong>
+                                </div>
+                                <div class="legend-col">
+                                    <span class="dot dot-emerald">Còn trống</span>
+                                    <strong id="countAvailableLegend">0</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="panel ring-panel">
+                            <div class="ring-item">
+                                <div class="donut-ring" id="ringCheckIn" style="--pct: 70%; --ring-color: #ec4899;">
+                                    <div class="donut-inner">
+                                        <i class="fa-solid fa-lock"></i>
+                                    </div>
+                                </div>
+                                <strong class="ring-pct" id="pctCheckInText">0%</strong>
+                                <span>Nhận phòng</span>
+                            </div>
+
+                            <div class="ring-item">
+                                <div class="donut-ring" id="ringCheckOut" style="--pct: 30%; --ring-color: #6366f1;">
+                                    <div class="donut-inner">
+                                        <i class="fa-solid fa-lock-open"></i>
+                                    </div>
+                                </div>
+                                <strong class="ring-pct" id="pctCheckOutText">0%</strong>
+                                <span>Trả phòng</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ĐẶT PHÒNG GẦN ĐÂY (CHỈ LẤY ĐƠN CỦA USER) -->
+                    <div class="panel recent-panel">
+                        <div class="panel-head">
+                            <h3>Đặt phòng gần đây</h3>
+                            <a href="bookings_stats.html" class="link-action">Thống kê đặt phòng &rarr;</a>
+                        </div>
+                        <div id="recentBookingsList" class="recent-list">
+                            <p class="muted-text">Chưa có đơn đặt phòng nào của người dùng (user).</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CỘT PHẢI: HEATMAP ĐẶT PHÒNG THEO KHUNG GIỜ & THỨ -->
+                <div class="col-side">
+                    <div class="panel heatmap-panel">
+                        <div class="panel-head">
+                            <h3>Mật độ đặt phòng</h3>
+                            <span class="select-pill static-pill">Theo tuần</span>
+                        </div>
+
+                        <div class="heatmap-body">
+                            <div class="heatmap-times">
+                                <span>1:00 PM</span>
+                                <span>2:00 PM</span>
+                                <span>3:00 PM</span>
+                                <span>4:00 PM</span>
+                                <span>5:00 PM</span>
+                                <span>6:00 PM</span>
+                                <span>7:00 PM</span>
+                            </div>
+
+                            <div class="heatmap-grid-wrap">
+                                <div class="heatmap-matrix" id="bookingHeatmapGrid"></div>
+                                <div class="heatmap-days">
+                                    <span>Mon</span>
+                                    <span>Tue</span>
+                                    <span>Wed</span>
+                                    <span>Thu</span>
+                                    <span>Fri</span>
+                                    <span>Sat</span>
+                                    <span>Sun</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="heatmap-legend">
+                            <span><i class="lg-dot l1"></i> 1 - 10</span>
+                            <span><i class="lg-dot l2"></i> 10 - 50</span>
+                            <span><i class="lg-dot l3"></i> Trên 50</span>
+                        </div>
+                    </div>
                 </div>
             </div>
-        </div>
+        </main>
     </div>
 
-    <script src="dashboard.js"></script>
+    <script src="../js/dashboard.js"></script>
 </body>
 </html>
