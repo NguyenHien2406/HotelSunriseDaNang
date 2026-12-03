@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thống kê Khách hàng - Hotel Sunrise Đà Nẵng</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/customers_stats.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+    <!-- THANH MENU DỌC BÊN CẠNH -->
+    <aside class="st-sidebar">
+        <div class="st-brand">
+            <div class="st-logo"><i class="fa-solid fa-hotel"></i></div>
+            <span>SUNRISE</span>
+        </div>
+
+        <nav class="st-menu">
+            <a href="dashboard.html" class="st-link">
+                <i class="fa-solid fa-table-cells-large"></i>
+                <span>Tổng quan</span>
+            </a>
+            <a href="revenue_stats.html" class="st-link">
+                <i class="fa-solid fa-chart-line"></i>
+                <span>Thống kê doanh thu</span>
+            </a>
+            <a href="bookings_stats.html" class="st-link">
+                <i class="fa-solid fa-chart-column"></i>
+                <span>Thống kê đặt phòng</span>
+            </a>
+            <a href="room_status_stats.html" class="st-link">
+                <i class="fa-solid fa-bed"></i>
+                <span>Thống kê tình trạng phòng</span>
+            </a>
+            <a href="customers_stats.html" class="st-link active">
+                <i class="fa-regular fa-user"></i>
+                <span>Thống kê khách hàng</span>
+            </a>
+            <a href="room_types_stats.html" class="st-link">
+                <i class="fa-solid fa-layer-group"></i>
+                <span>Thống kê loại phòng</span>
+            </a>
+        </nav>
+
+        <div class="st-foot">
+            <button type="button" class="st-logout" id="btnLogout">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Đăng xuất</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- NỘI DUNG CHÍNH -->
+    <div class="st-main">
+        <header class="st-topbar">
+            <div>
+                <h1>Thống kê khách hàng</h1>
+                <small id="currentDateText">Hôm nay</small>
+            </div>
+            <div class="st-admin">
+                <img id="adminAvatar" src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop" alt="Admin">
+                <div>
+                    <strong id="adminName">Quản trị viên</strong>
+                    <small id="adminRole">Admin</small>
+                </div>
+            </div>
+        </header>
+
+        <main class="st-container">
+            <!-- 4 THẺ CHỈ SỐ KHÁCH HÀNG -->
+            <section class="st-kpi-4">
+                <div class="st-card">
+                    <div class="kpi-head">
+                        <span>Tổng số khách hàng</span>
+                        <i class="fa-solid fa-users ico-blue"></i>
+                    </div>
+                    <strong id="statTotalCustomers">0</strong>
+                    <small>Tài khoản khách hàng (user)</small>
+                </div>
+
+                <div class="st-card">
+                    <div class="kpi-head">
+                        <span>Khách hàng mới tháng này</span>
+                        <i class="fa-solid fa-user-plus ico-green"></i>
+                    </div>
+                    <strong id="statNewCustomers" class="txt-green">0</strong>
+                    <small id="noteNewCustomers">Phát sinh trong tháng hiện tại</small>
+                </div>
+
+                <div class="st-card">
+                    <div class="kpi-head">
+                        <span>Khách quay lại (từ 2 đơn)</span>
+                        <i class="fa-solid fa-rotate ico-purple"></i>
+                    </div>
+                    <strong id="statReturningCustomers" class="txt-purple">0</strong>
+                    <small id="noteReturningCustomers">Tỷ lệ khách thân thiết</small>
+                </div>
+
+                <div class="st-card">
+                    <div class="kpi-head">
+                        <span>Chi tiêu trung bình / khách</span>
+                        <i class="fa-solid fa-wallet ico-amber"></i>
+                    </div>
+                    <strong id="statAvgSpendPerCustomer" class="txt-amber">0đ</strong>
+                    <small>Từ các đơn đặt phòng hợp lệ</small>
+                </div>
+            </section>
+
+            <!-- BIỂU ĐỒ TOP CHI TIÊU & KHÁCH HÀNG THEO THÁNG -->
+            <section class="st-charts-2">
+                <div class="st-card">
+                    <div class="card-top">
+                        <div>
+                            <h3>Top khách hàng theo chi tiêu</h3>
+                            <small>Xếp hạng khách hàng có tổng giá trị đặt phòng cao nhất</small>
+                        </div>
+                    </div>
+                    <div class="chart-box">
+                        <canvas id="topCustomerSpendChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="st-card">
+                    <div class="card-top">
+                        <div>
+                            <h3>Khách hàng phát sinh theo tháng</h3>
+                            <small>Số lượng khách hàng có đơn mới qua từng tháng</small>
+                        </div>
+                    </div>
+                    <div class="chart-box">
+                        <canvas id="customerMonthlyChart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BẢNG XẾP HẠNG & TÌM KIẾM KHÁCH HÀNG -->
+            <section class="st-card">
+                <div class="table-toolbar">
+                    <div>
+                        <h3>Danh sách & xếp hạng khách hàng</h3>
+                        <small>Lọc theo nhóm khách hàng và tìm kiếm theo tên, @username, số điện thoại</small>
+                    </div>
+
+                    <div class="toolbar-actions">
+                        <div class="filter-pills" id="customerSegmentGroup">
+                            <button type="button" class="fpill active" data-segment="all">Tất cả</button>
+                            <button type="button" class="fpill" data-segment="returning">Khách quay lại</button>
+                            <button type="button" class="fpill" data-segment="new">Khách mới</button>
+                        </div>
+                        <div class="search-wrap">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="customerSearchInput" placeholder="Tìm khách hàng, @username, SĐT...">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table class="st-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Khách hàng</th>
+                                <th>Tài khoản</th>
+                                <th>Số điện thoại</th>
+                                <th>Số lượt đặt</th>
+                                <th>Tổng chi tiêu</th>
+                                <th>Nhóm khách</th>
+                            </tr>
+                        </thead>
+                        <tbody id="customersStatsTableBody">
+                            <tr><td colspan="7" class="empty-td">Chưa có dữ liệu khách hàng.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="../js/customers_stats.js"></script>
+</body>
+</html>

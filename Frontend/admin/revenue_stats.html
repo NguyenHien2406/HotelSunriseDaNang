@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thống kê Doanh thu - Hotel Sunrise Đà Nẵng</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/revenue_stats.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+    <!-- THANH MENU DỌC BÊN CẠNH -->
+    <aside class="bi-sidebar">
+        <div class="bi-sidebar-brand">
+            <div class="bi-logo-box"><i class="fa-solid fa-hotel"></i></div>
+            <span>SUNRISE BI</span>
+        </div>
+
+        <nav class="bi-sidebar-menu">
+            <a href="dashboard.html" class="bi-nav-link">
+                <i class="fa-solid fa-table-cells-large"></i>
+                <span>Tổng quan</span>
+            </a>
+            <a href="revenue_stats.html" class="bi-nav-link active">
+                <i class="fa-solid fa-chart-line"></i>
+                <span>Thống kê doanh thu</span>
+            </a>
+            <a href="bookings_stats.html" class="bi-nav-link">
+                <i class="fa-solid fa-chart-column"></i>
+                <span>Thống kê đặt phòng</span>
+            </a>
+            <a href="room_status_stats.html" class="bi-nav-link">
+                <i class="fa-solid fa-bed"></i>
+                <span>Thống kê tình trạng phòng</span>
+            </a>
+            <a href="customers_stats.html" class="bi-nav-link">
+                <i class="fa-regular fa-user"></i>
+                <span>Thống kê khách hàng</span>
+            </a>
+            <a href="room_types_stats.html" class="bi-nav-link">
+                <i class="fa-solid fa-layer-group"></i>
+                <span>Thống kê loại phòng</span>
+            </a>
+        </nav>
+
+        <div class="bi-sidebar-footer">
+            <button type="button" class="bi-logout-btn" id="btnLogout">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Đăng xuất</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- PHẦN NỘI DUNG BI BÊN PHẢI -->
+    <div class="bi-main">
+        <header class="bi-topbar">
+            <div class="bi-title-group">
+                <h1>Thống kê doanh thu</h1>
+                <small id="currentDateLabel">Hôm nay</small>
+            </div>
+
+            <div class="bi-filter-controls">
+                <div class="mode-group" id="granularityGroup">
+                    <button type="button" class="mode-btn active" data-mode="day">Theo ngày</button>
+                    <button type="button" class="mode-btn" data-mode="month">Theo tháng</button>
+                    <button type="button" class="mode-btn" data-mode="year">Theo năm</button>
+                </div>
+
+                <div class="mode-group" id="chartTypeGroup">
+                    <button type="button" class="mode-btn active" data-chart="bar">Biểu đồ cột</button>
+                    <button type="button" class="mode-btn" data-chart="line">Biểu đồ đường</button>
+                </div>
+
+                <div class="date-range">
+                    <label>Từ <input type="date" id="fromDateInput"></label>
+                    <label>Đến <input type="date" id="toDateInput"></label>
+                    <button type="button" class="btn-apply" id="btnApplyFilter">Lọc</button>
+                    <button type="button" class="btn-reset" id="btnResetFilter">Đặt lại</button>
+                </div>
+            </div>
+        </header>
+
+        <div class="bi-shell">
+            <!-- HÀNG 1: BIỂU ĐỒ CHÍNH (TRÁI) + BIỂU ĐỒ THEO THỨ TRONG TUẦN (PHẢI) -->
+            <section class="bi-top-row">
+                <div class="bi-card bi-main-chart">
+                    <div class="bi-card-head">
+                        <div>
+                            <h3 id="mainChartTitle">Doanh thu theo ngày</h3>
+                            <small>Chuyển đổi Ngày / Tháng / Năm hoặc Cột / Đường</small>
+                        </div>
+                        <strong id="mainChartTotalBadge">0đ</strong>
+                    </div>
+                    <div class="canvas-box-lg">
+                        <canvas id="revenueMainChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bi-card bi-weekday-chart">
+                    <div class="bi-card-head">
+                        <div>
+                            <h3>Theo ngày trong tuần</h3>
+                            <small>Phân bổ doanh thu Mon - Sun</small>
+                        </div>
+                    </div>
+                    <div class="canvas-box-md">
+                        <canvas id="weekdayRevenueChart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- HÀNG 2: CỘT CHỈ SỐ SO SÁNH (TRÁI) + BẢNG SO SÁNH GIỮA CÁC THÁNG (PHẢI) -->
+            <section class="bi-mid-row">
+                <div class="bi-metrics-col">
+                    <div class="bi-card kpi-strip">
+                        <div class="kpi-left">
+                            <small>Tổng doanh thu (bộ lọc)</small>
+                            <strong id="kpiFilteredRevenue">0đ</strong>
+                        </div>
+                        <div class="kpi-mid">
+                            <small>So với kỳ trước</small>
+                            <span id="kpiPeriodGrowth" class="delta-neutral">0%</span>
+                        </div>
+                        <div class="kpi-right">
+                            <small>Số đơn</small>
+                            <span id="kpiOrderCount">0</span>
+                        </div>
+                    </div>
+
+                    <div class="bi-card kpi-strip">
+                        <div class="kpi-left">
+                            <small>Tháng gần nhất</small>
+                            <strong id="kpiLatestMonth">0đ</strong>
+                        </div>
+                        <div class="kpi-mid">
+                            <small>So với tháng trước</small>
+                            <span id="kpiMonthGrowth" class="delta-neutral">0%</span>
+                        </div>
+                        <div class="kpi-right">
+                            <small>Chênh lệch</small>
+                            <span id="kpiMonthDiff">0đ</span>
+                        </div>
+                    </div>
+
+                    <div class="bi-card kpi-strip">
+                        <div class="kpi-left">
+                            <small>Doanh thu trung bình / đơn</small>
+                            <strong id="kpiAvgOrder">0đ</strong>
+                        </div>
+                        <div class="kpi-mid">
+                            <small>Tăng trưởng</small>
+                            <span id="kpiAvgGrowth" class="delta-neutral">--</span>
+                        </div>
+                        <div class="kpi-right">
+                            <small>Chế độ</small>
+                            <span id="kpiModeName">Ngày</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bi-card bi-table-panel">
+                    <div class="bi-card-head">
+                        <div>
+                            <h3>So sánh doanh thu giữa các tháng</h3>
+                            <small>Đối chiếu doanh thu từng tháng và chênh lệch với tháng liền kề</small>
+                        </div>
+                    </div>
+                    <div class="table-scroll">
+                        <table class="bi-table">
+                            <thead>
+                                <tr>
+                                    <th>Tháng</th>
+                                    <th>Doanh thu tháng</th>
+                                    <th>Tháng trước</th>
+                                    <th>Chênh lệch (đ)</th>
+                                    <th>Tăng / Giảm (%)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="monthCompareTableBody">
+                                <tr><td colspan="5" class="empty-cell">Chưa có dữ liệu doanh thu theo tháng.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- HÀNG 3: 4 BIỂU ĐỒ TRÒN SO SÁNH CÁC THÁNG GẦN NHẤT -->
+            <section class="bi-bottom-row">
+                <div class="bi-card donut-card">
+                    <h4>Tỷ trọng tháng 1</h4>
+                    <div class="donut-box"><canvas id="donutMonth0"></canvas></div>
+                </div>
+                <div class="bi-card donut-card">
+                    <h4>Tỷ trọng tháng 2</h4>
+                    <div class="donut-box"><canvas id="donutMonth1"></canvas></div>
+                </div>
+                <div class="bi-card donut-card">
+                    <h4>Tỷ trọng tháng 3</h4>
+                    <div class="donut-box"><canvas id="donutMonth2"></canvas></div>
+                </div>
+                <div class="bi-card donut-card">
+                    <h4>Tỷ trọng tháng 4</h4>
+                    <div class="donut-box"><canvas id="donutMonth3"></canvas></div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script src="../js/revenue_stats.js"></script>
+</body>
+</html>

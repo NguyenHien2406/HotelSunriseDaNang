@@ -48,76 +48,98 @@ Dự án mô phỏng hệ thống thực tế với giao diện trực quan và 
 ## 📂 Cấu trúc thư mục dự án (Directory Structure)
 
 ```text
-HotelSunriseDaNang/
+PTDA_WebSunriseDaNang/
 │
-├── .env                       # Biến môi trường hệ thống (PORT, DB_HOST, DB_USER, DB_PASS, DB_NAME, JWT_SECRET)
-├── package.json               # Quản lý dependencies chung (express, mysql2, cors, bcryptjs, dotenv...)
-├── package-lock.json          # Khóa phiên bản các thư viện cài đặt
-├── README.md                  # Tài liệu mô tả hướng dẫn cài đặt và vận hành dự án
+├── .env                            # Cấu hình biến môi trường (PORT, DB_HOST, DB_USER, DB_PASS, DB_NAME, JWT_SECRET)
+├── package.json                    # Quản lý các thư viện và dependencies của dự án
+├── package-lock.json               # Khóa phiên bản các thư viện đã cài đặt
+├── README.md                       # Tài liệu mô tả và hướng dẫn cài đặt, vận hành dự án
 │
-├── index.html                 # 🏠 Trang chủ công khai (Hiển thị banner, danh sách phòng nổi bật, form tìm kiếm)
-├── login.html                 # 🔑 Trang đăng nhập chung (Phân quyền tự động User / Admin)
-├── register.html              # 📝 Trang đăng ký tài khoản khách hàng mới
+├── index.html                      # Trang chủ công khai của khách sạn
+├── login.html                      # Trang đăng nhập dành cho khách hàng và quản trị viên
+├── register.html                   # Trang đăng ký tài khoản khách hàng
 │
-├── Frontend/                  # 🎨 Thư mục chứa mã nguồn giao diện phía Client (Vanilla HTML/CSS/JS)
+├── Backend/                        # Máy chủ xử lý nghiệp vụ (Node.js + Express + MySQL)
 │   │
-│   ├── admin/                 # 🔒 KHU VỰC QUẢN TRỊ VIÊN (Yêu cầu đăng nhập tài khoản có role='admin')
-│   │   ├── dashboard.html     # Trang tổng quan thống kê doanh thu, số lượng phòng, đơn đặt phòng
-│   │   ├── rooms-manage.html  # Quản lý danh sách phòng: Thêm, sửa, xóa, cập nhật trạng thái phòng
-│   │   ├── bookings-manage.html # Quản lý, phê duyệt hoặc hủy các đơn đặt phòng của khách hàng
-│   │   ├── customers-manage.html # Quản lý thông tin tài khoản và danh sách khách hàng
-│   │   ├── employees-manage.html # Quản lý nhân viên nội bộ khách sạn
-│   │   └── invoices-manage.html  # Quản lý hóa đơn, thanh toán và đối soát doanh thu
-│   │
-│   ├── user/                  # 🌐 KHU VỰC TRANG CON DÀNH CHO KHÁCH HÀNG ĐÃ ĐĂNG NHẬP
-│   │   ├── search.html        # Trang tìm kiếm, lọc phòng theo ngày, số khách, khoảng giá
-│   │   ├── room-detail.html   # Trang chi tiết thông tin phòng, tiện ích và các hình ảnh góc chụp khác
-│   │   ├── my-bookings.html   # Lịch sử và trạng thái các đơn đặt phòng cá nhân của khách
-│   │   └── profile.html       # Trang xem và cập nhật thông tin cá nhân, số dư ví điện tử
-│   │
-│   ├── css/                   # 📁 Thư mục chứa các file định dạng giao diện (Cascading Style Sheets)
-│   │   ├── style.css          # CSS toàn hệ thống / Dùng chung cho trang chủ
-│   │   ├── login.css          # Giao diện riêng cho trang đăng nhập
-│   │   ├── register.css       # Giao diện riêng cho trang đăng ký
-│   │   ├── admin.css          # Giao diện tổng thể cho khu vực quản trị (Admin Dashboard & Management)
-│   │   └── user.css           # Giao diện cho các trang con của khách hàng
-│   │
-│   ├── js/                    # 📁 Thư mục chứa mã nguồn xử lý logic phía trình duyệt
-│   │   ├── api.js             # Cấu hình Fetch API / Axios gốc kèm cơ chế gắn JWT Token tự động vào Header
-│   │   ├── auth.js            # Xử lý logic submit form đăng nhập, đăng ký và lưu trữ token vào localStorage
-│   │   ├── admin-guard.js     # Kiểm tra quyền hạn (Role check) trước khi cho phép truy cập vào các trang /admin/
-│   │   ├── homepage.js        # Xử lý tương tác trang chủ (Menu mobile, slider banner, bộ đếm số khách, đổi ảnh phòng)
-│   │   ├── room-client.js     # Xử lý gọi API lấy danh sách phòng và render ra giao diện tìm kiếm
-│   │   └── booking-client.js  # Xử lý logic gửi yêu cầu đặt phòng (Kiểm tra lịch trống, tính tiền, gọi API booking)
-│   │
-│   └── assets/                # 📁 Tài nguyên tĩnh (Đồ họa, hình ảnh, biểu tượng)
-│       ├── images/            # Chứa toàn bộ hình ảnh phòng (room-standard.jpg, room-deluxe.jpg...), banner, logo
-│       └── icons/             # Các biểu tượng giao diện tùy chỉnh (nếu có)
+│   └── src/
+│       ├── config/
+│       │   └── database.js         # Cấu hình và khởi tạo kết nối cơ sở dữ liệu MySQL
+│       │
+│       ├── controllers/            # Xử lý logic nghiệp vụ của hệ thống
+│       │   ├── authController.js   # Xử lý đăng ký, đăng nhập và xác thực tài khoản
+│       │   ├── bookingController.js # Xử lý nghiệp vụ đặt phòng, quản lý đơn đặt phòng
+│       │   └── walletController.js # Xử lý nghiệp vụ ví điện tử và giao dịch nạp tiền
+│       │
+│       ├── middleware/
+│       │   └── authMiddleware.js   # Xác thực JWT và kiểm tra quyền truy cập của người dùng
+│       │
+│       ├── models/                 # Các module thao tác và truy vấn dữ liệu trong MySQL
+│       │
+│       ├── routes/                 # Định nghĩa các tuyến đường API
+│       │   ├── authRoutes.js       # API đăng ký, đăng nhập và xác thực tài khoản
+│       │   ├── bookingRoutes.js    # API quản lý các đơn đặt phòng
+│       │   └── walletRoutes.js     # API quản lý ví và giao dịch
+│       │
+│       └── app.js                  # File khởi tạo Express Server, cấu hình Middleware và Routes
 │
-└── Backend/                   # ⚙️ Thư mục máy chủ (Node.js + Express + Kết nối CSDL MySQL)
-    └── src/
-        ├── config/            # Cấu hình hệ thống
-        │   └── database.js    # Khởi tạo kết nối Pool MySQL (sử dụng thư viện `mysql2/promise`)
-        │
-        ├── models/            # Định nghĩa các hàm thao tác trực tiếp với cơ sở dữ liệu (Database Queries)
-        │   ├── User.js        # Truy vấn thông tin người dùng, kiểm tra tồn tại email/sđt, thêm user
-        │   ├── Room.js        # Truy vấn danh sách phòng, kiểm tra trạng thái phòng, cập nhật giá
-        │   └── Booking.js     # Xử lý giao dịch đặt phòng, kiểm tra trùng lịch (SELECT ... FOR UPDATE)
-        │
-        ├── middleware/        # Các hàm trung gian kiểm tra bảo mật (Middleware)
-        │   └── authMiddleware.js # Xác thực JWT Token (`verifyToken`) và kiểm tra quyền quản trị (`verifyAdmin`)
-        │
-        ├── routes/            # Định tuyến các đường dẫn API Endpoint của hệ thống
-        │   ├── authRoutes.js  # Định tuyến cho đăng nhập / đăng ký (`/api/auth/login`, `/api/auth/register`)
-        │   ├── roomRoutes.js  # Định tuyến quản lý phòng (`/api/rooms`)
-        │   └── bookingRoutes.js # Định tuyến quản lý đặt phòng (`/api/bookings`)
-        │
-        ├── controllers/       # Xử lý logic nghiệp vụ chi tiết cho từng module
-        │   ├── authController.js   # Xử lý mã hóa mật khẩu bcrypt, tạo JWT token khi đăng nhập
-        │   ├── roomController.js   # Xử lý lấy danh sách phòng, thêm/sửa/xóa phòng phía Admin
-        │   └── bookingController.js # Xử lý tính tiền, kiểm tra lịch trống và lưu đơn đặt phòng
-        │
-        └── app.js             # File trung tâm khởi tạo Express Server, cấu hình CORS, Static Folders và gọi Routes
+├── Frontend/                       # Mã nguồn giao diện người dùng (HTML, CSS, JavaScript)
+│   │
+│   ├── admin/                      # Khu vực quản trị viên
+│   │   ├── dashboard.html          # Trang tổng quan quản trị hệ thống
+│   │   ├── bookings_stats.html     # Trang thống kê tình hình đặt phòng
+│   │   ├── customers_stats.html    # Trang thống kê thông tin khách hàng
+│   │   ├── revenue_stats.html      # Trang thống kê doanh thu
+│   │   ├── room_status_stats.html  # Trang thống kê trạng thái phòng
+│   │   └── room_types_stats.html   # Trang thống kê loại phòng
+│   │
+│   ├── user/                       # Khu vực chức năng dành cho khách hàng
+│   │   ├── my_booking.html         # Trang quản lý lịch sử và đơn đặt phòng cá nhân
+│   │   ├── profile.html            # Trang thông tin cá nhân và quản lý tài khoản
+│   │   ├── room_detail.html        # Trang chi tiết thông tin phòng
+│   │   └── search.html             # Trang tìm kiếm và lọc phòng
+│   │
+│   ├── assets/                     # Tài nguyên hình ảnh và biểu tượng
+│   │   ├── data_image/             # Dữ liệu hình ảnh phục vụ giao diện
+│   │   ├── icons/                  # Các biểu tượng sử dụng trong hệ thống
+│   │   └── images/                 # Hình ảnh phòng, banner và hình ảnh khách sạn
+│   │
+│   ├── css/                        # Các tệp định dạng giao diện
+│   │   ├── admin_common.css        # CSS dùng chung cho khu vực quản trị
+│   │   ├── bookings_stats.css      # Giao diện thống kê đặt phòng
+│   │   ├── customers_stats.css     # Giao diện thống kê khách hàng
+│   │   ├── dashboard.css           # Giao diện trang tổng quan quản trị
+│   │   ├── homepage.css            # Giao diện trang chủ
+│   │   ├── login.css               # Giao diện đăng nhập
+│   │   ├── my_booking.css          # Giao diện quản lý đơn đặt phòng cá nhân
+│   │   ├── profile.css             # Giao diện thông tin cá nhân
+│   │   ├── register.css            # Giao diện đăng ký tài khoản
+│   │   ├── revenue_stats.css       # Giao diện thống kê doanh thu
+│   │   ├── room_detail.css         # Giao diện chi tiết phòng
+│   │   ├── room_status_stats.css   # Giao diện thống kê trạng thái phòng
+│   │   ├── room_types_stats.css    # Giao diện thống kê loại phòng
+│   │   └── search.css              # Giao diện tìm kiếm phòng
+│   │
+│   └── js/                         # Các tệp xử lý logic phía trình duyệt
+│       ├── admin_common.js         # Xử lý chức năng dùng chung cho Admin
+│       ├── bookings_stats.js       # Xử lý dữ liệu thống kê đặt phòng
+│       ├── customers_stats.js      # Xử lý dữ liệu thống kê khách hàng
+│       ├── dashboard.js            # Xử lý dữ liệu trang tổng quan
+│       ├── homepage.js             # Xử lý tương tác trên trang chủ
+│       ├── login.js                # Xử lý chức năng đăng nhập
+│       ├── my_booking.js           # Xử lý lịch sử và đơn đặt phòng cá nhân
+│       ├── profile.js              # Xử lý thông tin tài khoản khách hàng
+│       ├── register.js             # Xử lý chức năng đăng ký
+│       ├── revenue_stats.js        # Xử lý thống kê doanh thu
+│       ├── room_detail.js          # Xử lý dữ liệu và tương tác chi tiết phòng
+│       ├── room_status_stats.js    # Xử lý thống kê trạng thái phòng
+│       ├── room_types_stats.js     # Xử lý thống kê loại phòng
+│       └── search.js               # Xử lý tìm kiếm và lọc phòng
+│
+├── node_modules/                   # Các thư viện Node.js đã cài đặt
+│
+├── Các câu lệnh cài đặt node.txt   # Tài liệu lưu các lệnh cài đặt và chạy dự án
+│
+└── project_structure.txt           # Tệp lưu cấu trúc thư mục và tệp của dự án
 ```
 
 ## 🗄️ Sơ đồ cơ sở dữ liệu (Database ERD)

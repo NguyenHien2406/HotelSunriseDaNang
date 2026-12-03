@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thống kê Tình trạng phòng - Hotel Sunrise Đà Nẵng</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/room_status_stats.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+    <!-- THANH MENU DỌC BÊN CẠNH -->
+    <aside class="rs-sidebar">
+        <div class="rs-brand">
+            <div class="rs-logo"><i class="fa-solid fa-hotel"></i></div>
+            <span>SUNRISE</span>
+        </div>
+
+        <nav class="rs-menu">
+            <a href="dashboard.html" class="rs-link">
+                <i class="fa-solid fa-table-cells-large"></i>
+                <span>Tổng quan</span>
+            </a>
+            <a href="revenue_stats.html" class="rs-link">
+                <i class="fa-solid fa-chart-line"></i>
+                <span>Thống kê doanh thu</span>
+            </a>
+            <a href="bookings_stats.html" class="rs-link">
+                <i class="fa-solid fa-chart-column"></i>
+                <span>Thống kê đặt phòng</span>
+            </a>
+            <a href="room_status_stats.html" class="rs-link active">
+                <i class="fa-solid fa-bed"></i>
+                <span>Thống kê tình trạng phòng</span>
+            </a>
+            <a href="customers_stats.html" class="rs-link">
+                <i class="fa-regular fa-user"></i>
+                <span>Thống kê khách hàng</span>
+            </a>
+            <a href="room_types_stats.html" class="rs-link">
+                <i class="fa-solid fa-layer-group"></i>
+                <span>Thống kê loại phòng</span>
+            </a>
+        </nav>
+
+        <div class="rs-foot">
+            <button type="button" class="rs-logout" id="btnLogout">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Đăng xuất</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- NỘI DUNG CHÍNH -->
+    <div class="rs-main">
+        <header class="rs-topbar">
+            <div>
+                <h1>Thống kê tình trạng phòng</h1>
+                <small id="currentDateText">Hôm nay</small>
+            </div>
+            <div class="rs-admin">
+                <img id="adminAvatar" src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop" alt="Admin">
+                <div>
+                    <strong id="adminName">Quản trị viên</strong>
+                    <small id="adminRole">Admin</small>
+                </div>
+            </div>
+        </header>
+
+        <main class="rs-container">
+            <!-- 5 THẺ CHỈ SỐ: TỔNG PHÒNG, ĐANG TRỐNG, ĐANG CÓ KHÁCH, ĐANG BẢO TRÌ, TỶ LỆ LẤP ĐẦY -->
+            <section class="rs-kpi-5">
+                <div class="rs-card rs-kpi-box" data-status="all">
+                    <div class="kpi-top">
+                        <span>Tổng số phòng</span>
+                        <i class="fa-solid fa-building ico-purple"></i>
+                    </div>
+                    <strong id="statTotalRooms">0</strong>
+                    <small>Quỹ phòng khách sạn</small>
+                </div>
+
+                <div class="rs-card rs-kpi-box" data-status="available">
+                    <div class="kpi-top">
+                        <span>Số phòng đang trống</span>
+                        <i class="fa-solid fa-circle-check ico-green"></i>
+                    </div>
+                    <strong id="statAvailableRooms" class="txt-green">0</strong>
+                    <small id="noteAvailableRooms">Sẵn sàng đón khách</small>
+                </div>
+
+                <div class="rs-card rs-kpi-box" data-status="occupied">
+                    <div class="kpi-top">
+                        <span>Số phòng đang có khách</span>
+                        <i class="fa-solid fa-user-check ico-purple"></i>
+                    </div>
+                    <strong id="statOccupiedRooms" class="txt-purple">0</strong>
+                    <small id="noteOccupiedRooms">Đang lưu trú / giữ phòng</small>
+                </div>
+
+                <div class="rs-card rs-kpi-box" data-status="maintenance">
+                    <div class="kpi-top">
+                        <span>Số phòng đang bảo trì</span>
+                        <i class="fa-solid fa-screwdriver-wrench ico-amber"></i>
+                    </div>
+                    <strong id="statMaintenanceRooms" class="txt-amber">0</strong>
+                    <small id="noteMaintenanceRooms">Đang sửa chữa / bảo dưỡng</small>
+                </div>
+
+                <div class="rs-card rs-kpi-box occupancy-card" data-status="occupied">
+                    <div class="kpi-top">
+                        <span>Tỷ lệ lấp đầy</span>
+                        <i class="fa-solid fa-percent ico-blue"></i>
+                    </div>
+                    <strong id="statOccupancyRate" class="txt-blue">0%</strong>
+                    <div class="occ-bar">
+                        <div class="occ-fill" id="occupancyProgressBar" style="width: 0%;"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- THỐNG KÊ TÌNH TRẠNG PHÒNG THEO LOẠI PHÒNG (BIỂU ĐỒ + BẢNG) -->
+            <section class="rs-type-grid">
+                <div class="rs-card">
+                    <div class="card-head">
+                        <div>
+                            <h3>Tình trạng phòng theo loại phòng</h3>
+                            <small>So sánh số lượng Trống / Có khách / Bảo trì theo từng hạng phòng</small>
+                        </div>
+                    </div>
+                    <div class="chart-holder">
+                        <canvas id="roomTypeStatusChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="rs-card">
+                    <div class="card-head">
+                        <div>
+                            <h3>Bảng tổng hợp theo loại phòng</h3>
+                            <small>Chi tiết công suất và tỷ lệ lấp đầy từng loại phòng</small>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="rs-table">
+                            <thead>
+                                <tr>
+                                    <th>Loại phòng</th>
+                                    <th>Tổng</th>
+                                    <th>Trống</th>
+                                    <th>Có khách</th>
+                                    <th>Bảo trì</th>
+                                    <th>Lấp đầy</th>
+                                </tr>
+                            </thead>
+                            <tbody id="roomTypeStatsBody">
+                                <tr><td colspan="6" class="empty-row">Chưa có dữ liệu phòng.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- LỌC NHANH & LƯỚI TRẠNG THÁI TỪNG PHÒNG -->
+            <section class="rs-card">
+                <div class="filter-bar">
+                    <div class="search-input-box">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" id="roomSearchInput" placeholder="Tìm số phòng, loại phòng, tên khách...">
+                    </div>
+
+                    <div class="filter-right">
+                        <select id="roomTypeFilter" class="rs-select">
+                            <option value="all">Tất cả loại phòng</option>
+                        </select>
+
+                        <div class="status-pills" id="roomStatusPills">
+                            <button type="button" class="sp-btn active" data-status="all">Tất cả</button>
+                            <button type="button" class="sp-btn" data-status="available">Đang trống</button>
+                            <button type="button" class="sp-btn" data-status="occupied">Đang có khách</button>
+                            <button type="button" class="sp-btn" data-status="maintenance">Đang bảo trì</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="rooms-card-grid" id="roomsInventoryGrid">
+                    <p class="empty-msg">Đang tải danh sách phòng...</p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="../js/room_status_stats.js"></script>
+</body>
+</html>
