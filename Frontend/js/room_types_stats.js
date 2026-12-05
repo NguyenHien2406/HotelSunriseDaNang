@@ -6,6 +6,7 @@ const API_BASE_URL = "http://localhost:5000/api";
 const LOGIN_PAGE_URL = "../../login.html";
 const USER_HOME_URL = "../../index.html";
 
+let roomTypesCache = [];
 let roomsCache = [];
 let bookingsCache = [];
 let roomTypeSearch = "";
@@ -27,7 +28,7 @@ function safeParseJSON(key, fallback) {
 }
 
 function getToken() {
-    return localStorage.getItem("token") || "";
+    return localStorage.getItem("token") || localStorage.getItem("authToken") || "";
 }
 
 function getCurrentUser() {
@@ -55,6 +56,14 @@ function formatVND(val) {
     return (Number.isFinite(n) ? Math.round(n) : 0).toLocaleString("vi-VN") + "đ";
 }
 
+function escapeHtml(str) {
+    return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
 function isCancelled(item) {
     const st = String(item.booking_status || item.status || "").trim().toLowerCase();
     return ["cancelled", "canceled", "rejected", "failed", "refunded", "expired", "da_huy"].includes(st);
@@ -78,6 +87,7 @@ function inferRoomTypeFromBooking(b, roomLookup) {
     const rName = String(b.room_name || "").toLowerCase();
     if (rName.includes("suite") || rName.includes("vip") || rName.includes("president")) return "Suite";
     if (rName.includes("deluxe") || rName.includes("sea") || rName.includes("ocean")) return "Deluxe";
+    if (rName.includes("superior") || rName.includes("cao cấp")) return "Superior";
     if (rName.includes("family") || rName.includes("gia đình")) return "Family";
     return "Standard";
 }
@@ -106,17 +116,58 @@ function aggregateRoomTypes() {
     const map = new Map();
     const roomLookup = new Map();
 
-    const ensureType = (t) => {
+    const ensureType = (t, meta = {}) => {
         const key = String(t || "Standard").trim() || "Standard";
         if (!map.has(key)) {
-            map.set(key, { type: key, roomCount: 0, bookingsCount: 0, roomNights: 0, revenue: 0 });
+            map.set(key, {
+                type_id: meta.type_id ?? null,
+                type: key,
+                base_price: meta.base_price ?? 0,
+                capacity: meta.capacity ?? 2,
+                description: meta.description ?? "",
+                roomCount: 0,
+                bookingsCount: 0,
+                roomNights: 0,
+                revenue: 0
+            });
+        } else {
+            const cur = map.get(key);
+            if (meta.type_id != null) cur.type_id = meta.type_id;
+            if (meta.base_price != null) cur.base_price = meta.base_price;
+            if (meta.capacity != null) cur.capacity = meta.capacity;
+            if (meta.description !== undefined) cur.description = meta.description;
+            if (meta.room_count != null && cur.roomCount === 0) cur.roomCount = Number(meta.room_count) || 0;
         }
         return map.get(key);
     };
 
+    (Array.isArray(roomTypesCache) ? roomTypesCache : []).forEach((rt) => {
+        if (rt.is_deleted) return;
+        const t = String(rt.type_name || rt.room_type || rt.name || "").trim();
+        if (!t) return;
+        const row = ensureType(t, {
+            type_id: rt.type_id ?? rt.id ?? null,
+            base_price: parseAmount(rt.base_price ?? rt.price ?? 0),
+            capacity: rt.capacity ?? 2,
+            description: rt.description ?? "",
+            room_count: rt.room_count ?? 0
+        });
+        if (rt.room_count != null) row.roomCount = Number(rt.room_count) || 0;
+    });
+
     (Array.isArray(roomsCache) ? roomsCache : []).forEach((r) => {
+        if (r.is_deleted) return;
         const t = String(r.room_type || r.category_name || r.type_name || "Standard").trim() || "Standard";
-        ensureType(t).roomCount += 1;
+        const row = ensureType(t, {
+            type_id: r.type_id ?? null,
+            base_price: parseAmount(r.base_price ?? r.price_override ?? 0)
+        });
+        const hasExplicitCount = (Array.isArray(roomTypesCache) ? roomTypesCache : []).some(
+            (rt) => String(rt.type_name || "").trim().toLowerCase() === t.toLowerCase() && rt.room_count != null
+        );
+        if (!hasExplicitCount) {
+            row.roomCount += 1;
+        }
         const keys = [r.room_id, r.id, r.room_number, r.room_code].filter((x) => x != null);
         keys.forEach((k) => roomLookup.set(String(k).trim().toLowerCase(), t));
     });
@@ -132,7 +183,7 @@ function aggregateRoomTypes() {
         }
     });
 
-    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue || b.bookingsCount - a.bookingsCount);
+    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue || b.bookingsCount - a.bookingsCount || (a.type_id || 999) - (b.type_id || 999));
 }
 
 function renderRoomTypeKpis(rows) {
@@ -212,6 +263,26 @@ function renderRoomTypeCharts(rows) {
     }
 }
 
+function openRoomTypeModal(item) {
+    if (!item) return;
+    const modal = document.getElementById("roomTypeModal");
+    if (!modal) return;
+
+    document.getElementById("roomTypeModalTitle").textContent = `Sửa loại phòng: ${item.type}`;
+    document.getElementById("rtIdInput").value = item.type_id ?? "";
+    document.getElementById("rtNameInput").value = item.type ?? "";
+    document.getElementById("rtPriceInput").value = item.base_price ?? 0;
+    document.getElementById("rtCapacityInput").value = item.capacity ?? 2;
+    document.getElementById("rtDescInput").value = item.description ?? "";
+
+    modal.style.display = "flex";
+}
+
+function closeRoomTypeModal() {
+    const modal = document.getElementById("roomTypeModal");
+    if (modal) modal.style.display = "none";
+}
+
 function renderRoomTypesTable(rows) {
     const tbody = document.getElementById("roomTypesStatsTableBody");
     if (!tbody) return;
@@ -221,25 +292,42 @@ function renderRoomTypesTable(rows) {
     const list = rows.filter((r) => !kw || r.type.toLowerCase().includes(kw));
 
     if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="empty-td">Không có loại phòng phù hợp.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="empty-td">Không có loại phòng phù hợp.</td></tr>`;
         return;
     }
 
-    tbody.innerHTML = list.map((r) => {
+    tbody.innerHTML = list.map((r, idx) => {
         const sharePct = rows.reduce((s, x) => s + x.revenue, 0) > 0
             ? ((r.revenue / totalRevenue) * 100).toFixed(1)
             : "0.0";
+        const priceSub = r.base_price > 0
+            ? `<div style="font-size:11px; color:#64748b;">${formatVND(r.base_price)}/đêm</div>`
+            : "";
+
         return `
             <tr>
-                <td><strong>${r.type}</strong></td>
+                <td>
+                    <strong>${escapeHtml(r.type)}</strong>
+                    ${priceSub}
+                </td>
                 <td>${r.roomCount}</td>
                 <td>${r.bookingsCount}</td>
                 <td>${r.roomNights}</td>
                 <td><strong>${formatVND(r.revenue)}</strong></td>
                 <td><strong>${sharePct}%</strong></td>
+                <td>
+                    <button type="button" class="btn-edit-rt" data-idx="${idx}" style="padding:4px 10px; font-size:12px; border:1px solid #cbd5e1; background:#fff; border-radius:6px; cursor:pointer;">Sửa</button>
+                </td>
             </tr>
         `;
     }).join("");
+
+    tbody.querySelectorAll(".btn-edit-rt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const row = list[Number(btn.dataset.idx)];
+            if (row) openRoomTypeModal(row);
+        });
+    });
 }
 
 function updateRoomTypesView() {
@@ -271,14 +359,19 @@ async function syncRoomTypesData() {
     updateRoomTypesView();
 
     const token = getToken();
-    if (!token) return;
+    const headers = token
+        ? { "Content-Type": "application/json", "Authorization": `Bearer ${token}` }
+        : { "Content-Type": "application/json" };
 
-    const headers = { "Content-Type": "application/json", "Authorization": `Bearer ${token}` };
-    const [apiRooms, apiBookings] = await Promise.all([
+    const [apiRoomTypes, apiRooms, apiBookings] = await Promise.all([
+        fetchArr([`${API_BASE_URL}/room-types`], headers, ["data", "room_types"]),
         fetchArr([`${API_BASE_URL}/rooms`, `${API_BASE_URL}/products`], headers, ["data", "rooms", "products"]),
         fetchArr([`${API_BASE_URL}/bookings`, `${API_BASE_URL}/bookings/all`], headers, ["data", "bookings"])
     ]);
 
+    if (Array.isArray(apiRoomTypes)) {
+        roomTypesCache = apiRoomTypes;
+    }
     if (Array.isArray(apiBookings)) {
         bookingsCache = apiBookings;
         localStorage.setItem("userBookings", JSON.stringify(apiBookings));
@@ -295,10 +388,57 @@ function bindEvents() {
         renderRoomTypesTable(aggregateRoomTypes());
     });
 
+    document.getElementById("btnCloseRoomTypeModal")?.addEventListener("click", closeRoomTypeModal);
+    document.getElementById("btnCancelRoomTypeModal")?.addEventListener("click", closeRoomTypeModal);
+
+    document.getElementById("roomTypeForm")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const token = getToken();
+        if (!token) {
+            alert("Vui lòng đăng nhập lại bằng tài khoản Admin.");
+            return;
+        }
+
+        const id = document.getElementById("rtIdInput").value.trim();
+        if (!id) {
+            alert("Không tìm thấy ID loại phòng để cập nhật.");
+            return;
+        }
+
+        const payload = {
+            type_name: document.getElementById("rtNameInput").value.trim(),
+            base_price: Number(document.getElementById("rtPriceInput").value || 0),
+            capacity: Number(document.getElementById("rtCapacityInput").value || 2),
+            description: document.getElementById("rtDescInput").value.trim()
+        };
+
+        try {
+            const res = await fetch(`${API_BASE_URL}/room-types/${id}`, {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${token}`
+                },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok || data.success === false) {
+                alert(data.message || "Không thể cập nhật loại phòng.");
+                return;
+            }
+            closeRoomTypeModal();
+            await syncRoomTypesData();
+            alert(data.message || "Cập nhật loại phòng thành công!");
+        } catch (err) {
+            console.error(err);
+            alert("Lỗi kết nối server khi cập nhật loại phòng.");
+        }
+    });
+
     document.getElementById("btnLogout")?.addEventListener("click", function (e) {
         e.preventDefault();
         if (confirm("Bạn có chắc chắn muốn đăng xuất?")) {
-            ["token", "user", "sunriseProfile", "userBookings", "sunriseWallet", "userPayments", "userWalletTxs"]
+            ["token", "authToken", "user", "sunriseProfile", "userBookings", "sunriseWallet", "userPayments", "userWalletTxs"]
                 .forEach((k) => localStorage.removeItem(k));
             window.location.href = LOGIN_PAGE_URL;
         }

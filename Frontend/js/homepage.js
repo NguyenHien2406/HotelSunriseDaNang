@@ -5,6 +5,8 @@
 (function () {
     "use strict";
 
+    const API_BASE_URL = "http://localhost:5000/api";
+
     function safeParseJSON(key, fallback) {
         try {
             const raw = localStorage.getItem(key);
@@ -223,7 +225,7 @@
         });
     }
 
-    // 6. Featured room card image carousel
+    // 6. Featured room card image carousel & DB price sync
     const roomImages = {
         standard: [
             "Frontend/assets/images/room-standard.jpg",
@@ -251,6 +253,13 @@
         ]
     };
 
+    const roomTypeAliases = {
+        standard: ["standard", "tiêu chuẩn", "tieu chuan"],
+        premium: ["superior", "premium", "cao cấp", "cao cap"],
+        deluxe: ["deluxe"],
+        suite: ["suite"]
+    };
+
     document.querySelectorAll(".room-card").forEach(function (card) {
         const image = card.querySelector("img");
         const arrow = card.querySelector(".room-arrow");
@@ -266,11 +275,56 @@
         const images = roomImages[roomType];
         let currentIndex = 0;
 
-        arrow.addEventListener("click", function () {
+        arrow.addEventListener("click", function (event) {
+            event.preventDefault();
             currentIndex = (currentIndex + 1) % images.length;
             image.src = images[currentIndex];
         });
     });
+
+    async function syncFeaturedRoomsFromApi() {
+        try {
+            const res = await fetch(`${API_BASE_URL}/room-types`);
+            if (!res.ok) return;
+            const json = await res.json();
+            const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+            if (!list.length) return;
+
+            document.querySelectorAll(".room-list .room-card").forEach(function (card) {
+                const href = (card.getAttribute("href") || "").toLowerCase();
+                const typeKey = Object.keys(roomTypeAliases).find(function (key) {
+                    return href.includes(`type=${key}`);
+                });
+                if (!typeKey) return;
+
+                const aliases = roomTypeAliases[typeKey];
+                const matched =
+                    list.find(function (rt) {
+                        return aliases.includes(String(rt.type_name || rt.name || "").trim().toLowerCase());
+                    }) ||
+                    list.find(function (rt) {
+                        return aliases.some(function (alias) {
+                            return String(rt.type_name || rt.name || "").trim().toLowerCase().includes(alias);
+                        });
+                    });
+
+                if (!matched) return;
+
+                const priceVal = Number(matched.base_price ?? matched.price);
+                const priceStrong = card.querySelector(".room-price strong");
+                if (priceStrong && Number.isFinite(priceVal) && priceVal > 0) {
+                    priceStrong.textContent = Math.round(priceVal).toLocaleString("vi-VN") + "đ";
+                }
+
+                const descEl = card.querySelector(".room-info p");
+                if (descEl && matched.description) {
+                    descEl.textContent = matched.description;
+                }
+            });
+        } catch {
+            // Giữ giá mặc định nếu chưa kết nối được API
+        }
+    }
 
     // 7. Navbar account state & logout
     document.addEventListener("DOMContentLoaded", function () {
@@ -307,5 +361,7 @@
                 });
             }
         }
+
+        syncFeaturedRoomsFromApi();
     });
 })();

@@ -1,11 +1,92 @@
 const pool = require('../config/database');
 
+function extractRoomTypeKeyword(roomName) {
+    const raw = String(roomName || '').trim().toLowerCase();
+    if (!raw) return '';
+    if (raw.includes('standard')) return 'standard';
+    if (raw.includes('superior')) return 'superior';
+    if (raw.includes('deluxe')) return 'deluxe';
+    if (raw.includes('suite')) return 'suite';
+    return raw.split('-')[0].trim();
+}
+
+async function assignRoomsForPaidBooking(connection, booking) {
+    if (!booking) return { roomId: null, roomNumber: null };
+
+    if (booking.room_number) {
+        return { roomId: booking.room_id || null, roomNumber: booking.room_number };
+    }
+
+    const roomsCount = Math.max(1, Number(booking.rooms_count || 1));
+    const typeKeyword = extractRoomTypeKeyword(booking.room_name);
+
+    let candidateRooms = [];
+    if (typeKeyword) {
+        const [matched] = await connection.execute(
+            `SELECT r.room_id, r.room_number
+             FROM rooms r
+             INNER JOIN room_types rt ON r.type_id = rt.type_id
+             WHERE r.is_deleted = FALSE
+               AND rt.is_deleted = FALSE
+               AND r.status = 'available'
+               AND (LOWER(rt.type_name) LIKE ? OR LOWER(r.room_number) LIKE ?)
+             ORDER BY r.floor_number ASC, r.room_number ASC, r.room_id ASC
+             FOR UPDATE`,
+            [`%${typeKeyword}%`, `%${typeKeyword}%`]
+        );
+        candidateRooms = matched;
+    }
+
+    if (candidateRooms.length < roomsCount) {
+        const [anyAvailable] = await connection.execute(
+            `SELECT r.room_id, r.room_number
+             FROM rooms r
+             INNER JOIN room_types rt ON r.type_id = rt.type_id
+             WHERE r.is_deleted = FALSE
+               AND rt.is_deleted = FALSE
+               AND r.status = 'available'
+             ORDER BY r.floor_number ASC, r.room_number ASC, r.room_id ASC
+             FOR UPDATE`
+        );
+        const existingIds = new Set(candidateRooms.map((x) => x.room_id));
+        for (const rm of anyAvailable) {
+            if (!existingIds.has(rm.room_id)) {
+                candidateRooms.push(rm);
+            }
+        }
+    }
+
+    if (candidateRooms.length < roomsCount) {
+        const err = new Error(`Hiện không đủ ${roomsCount} phòng trống để gán cho đơn đặt phòng!`);
+        err.statusCode = 409;
+        throw err;
+    }
+
+    const selected = candidateRooms.slice(0, roomsCount);
+    const roomIds = selected.map((x) => x.room_id);
+    const roomNumbers = selected.map((x) => x.room_number).filter(Boolean);
+    const roomNumberStr = roomNumbers.join(', ');
+    const primaryRoomId = selected.length === 1 ? selected[0].room_id : null;
+
+    const placeholders = roomIds.map(() => '?').join(', ');
+    await connection.execute(
+        `UPDATE rooms SET status = 'occupied' WHERE room_id IN (${placeholders})`,
+        roomIds
+    );
+
+    await connection.execute(
+        `UPDATE bookings SET room_id = ?, room_number = ? WHERE booking_id = ?`,
+        [primaryRoomId, roomNumberStr || null, booking.booking_id]
+    );
+
+    return { roomId: primaryRoomId, roomNumber: roomNumberStr };
+}
+
 // 1. LẤY SỐ DƯ VÍ VÀ LỊCH SỬ GIAO DỊCH
 exports.getWalletInfo = async (req, res) => {
     try {
         const userId = req.user.user_id;
 
-        // Kiểm tra xem user đã có tài khoản ví trong bảng wallet_accounts chưa
         let [wallets] = await pool.execute(
             'SELECT * FROM wallet_accounts WHERE user_id = ?',
             [userId]
@@ -13,7 +94,6 @@ exports.getWalletInfo = async (req, res) => {
 
         let wallet;
         if (wallets.length === 0) {
-            // Nếu chưa có, tự động tạo mới ví với số dư 0đ
             const [result] = await pool.execute(
                 'INSERT INTO wallet_accounts (user_id, balance, currency) VALUES (?, 0.00, "VND")',
                 [userId]
@@ -23,13 +103,11 @@ exports.getWalletInfo = async (req, res) => {
             wallet = wallets[0];
         }
 
-        // Lấy lịch sử giao dịch của ví từ bảng wallet_transactions chuẩn
         const [transactions] = await pool.execute(
             'SELECT * FROM wallet_transactions WHERE wallet_id = ? ORDER BY created_at DESC',
             [wallet.wallet_id]
         );
 
-        // Map lại dữ liệu để tương thích mượt mà với Frontend hiện tại
         const formattedTransactions = transactions.map(tx => ({
             id: tx.reference_code || `#TX-${tx.wallet_transaction_id}`,
             description: tx.description,
@@ -65,7 +143,6 @@ exports.topupWallet = async (req, res) => {
             return res.status(400).json({ success: false, message: "Số tiền nạp không hợp lệ!" });
         }
 
-        // Lấy ví của user
         let [wallets] = await connection.execute('SELECT * FROM wallet_accounts WHERE user_id = ?', [userId]);
         let walletId;
         let currentBalance = 0;
@@ -81,11 +158,9 @@ exports.topupWallet = async (req, res) => {
             currentBalance = Number(wallets[0].balance);
         }
 
-        // Cập nhật số dư ví
         const newBalance = currentBalance + Number(amount);
         await connection.execute('UPDATE wallet_accounts SET balance = ? WHERE wallet_id = ?', [newBalance, walletId]);
 
-        // Ghi lại lịch sử giao dịch ví vào bảng wallet_transactions chuẩn
         const referenceCode = "#GD" + Math.floor(100000 + Math.random() * 900000);
         const description = `Nạp tiền qua ${method || 'Chuyển khoản Ngân hàng'}`;
 
@@ -113,7 +188,7 @@ exports.topupWallet = async (req, res) => {
     }
 };
 
-// 3. THANH TOÁN ĐƠN ĐẶT PHÒNG BẰNG VÍ
+// 3. THANH TOÁN ĐƠN ĐẶT PHÒNG BẰNG VÍ + TỰ ĐỘNG GÁN MÃ PHÒNG & ĐỔI TRẠNG THÁI 'occupied'
 exports.payBookingWithWallet = async (req, res) => {
     const connection = await pool.getConnection();
     try {
@@ -124,7 +199,7 @@ exports.payBookingWithWallet = async (req, res) => {
 
         // 1. Kiểm tra đơn đặt phòng
         const [bookings] = await connection.execute(
-            'SELECT * FROM bookings WHERE booking_id = ? AND user_id = ?',
+            'SELECT * FROM bookings WHERE booking_id = ? AND user_id = ? FOR UPDATE',
             [bookingId, userId]
         );
 
@@ -142,7 +217,10 @@ exports.payBookingWithWallet = async (req, res) => {
         }
 
         // 2. Kiểm tra số dư ví
-        const [wallets] = await connection.execute('SELECT * FROM wallet_accounts WHERE user_id = ?', [userId]);
+        const [wallets] = await connection.execute(
+            'SELECT * FROM wallet_accounts WHERE user_id = ? FOR UPDATE',
+            [userId]
+        );
         if (wallets.length === 0 || Number(wallets[0].balance) < Number(booking.total_amount)) {
             await connection.rollback();
             connection.release();
@@ -155,12 +233,14 @@ exports.payBookingWithWallet = async (req, res) => {
         // 3. Trừ tiền ví
         await connection.execute('UPDATE wallet_accounts SET balance = ? WHERE wallet_id = ?', [newBalance, wallet.wallet_id]);
 
-        // 4. Cập nhật trạng thái đơn phòng thành 'paid'
+        // 4. Cập nhật trạng thái đơn phòng thành 'paid' và gán phòng trống sang 'occupied'
         await connection.execute("UPDATE bookings SET booking_status = 'paid' WHERE booking_id = ?", [bookingId]);
+        const assignedRoom = await assignRoomsForPaidBooking(connection, booking);
 
         // 5. Thêm giao dịch trừ tiền vào lịch sử ví (wallet_transactions chuẩn)
         const referenceCode = "#HD-" + Math.floor(100000 + Math.random() * 900000);
-        const description = `Thanh toán phòng ${booking.room_name || 'Sunrise'} (#${booking.booking_code || booking.booking_id})`;
+        const roomSuffix = assignedRoom.roomNumber ? ` - Phòng ${assignedRoom.roomNumber}` : '';
+        const description = `Thanh toán phòng ${booking.room_name || 'Sunrise'}${roomSuffix} (#${booking.booking_code || booking.booking_id})`;
 
         await connection.execute(
             `INSERT INTO wallet_transactions 
@@ -179,11 +259,19 @@ exports.payBookingWithWallet = async (req, res) => {
         await connection.commit();
         connection.release();
 
-        res.json({ success: true, message: "Thanh toán đơn phòng thành công từ ví!" });
+        res.json({
+            success: true,
+            message: "Thanh toán đơn phòng thành công từ ví!",
+            roomId: assignedRoom.roomId,
+            roomNumber: assignedRoom.roomNumber
+        });
 
     } catch (error) {
         await connection.rollback();
         connection.release();
+        if (error.statusCode === 409) {
+            return res.status(409).json({ success: false, message: error.message });
+        }
         console.error("Lỗi thanh toán ví:", error);
         res.status(500).json({ message: "Lỗi Server, vui lòng thử lại sau." });
     }

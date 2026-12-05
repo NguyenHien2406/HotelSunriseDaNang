@@ -1,5 +1,15 @@
 const pool = require('../config/database');
 
+function extractRoomTypeKeyword(roomName) {
+    const raw = String(roomName || '').trim().toLowerCase();
+    if (!raw) return '';
+    if (raw.includes('standard')) return 'standard';
+    if (raw.includes('superior')) return 'superior';
+    if (raw.includes('deluxe')) return 'deluxe';
+    if (raw.includes('suite')) return 'suite';
+    return raw.split('-')[0].trim();
+}
+
 // 1. LẤY DANH SÁCH ĐẶT PHÒNG (ADMIN LẤY TẤT CẢ, USER LẤY CỦA CHÍNH MÌNH)
 exports.getUserBookings = async (req, res) => {
     try {
@@ -10,7 +20,7 @@ exports.getUserBookings = async (req, res) => {
             let bookings;
             try {
                 const [rows] = await pool.execute(
-                    `SELECT 
+                    `SELECT
                         b.*,
                         u.full_name AS customer_full_name,
                         u.username AS customer_username,
@@ -23,7 +33,6 @@ exports.getUserBookings = async (req, res) => {
                 );
                 bookings = rows;
             } catch (joinErr) {
-                // Fallback nếu tên khóa chính của bảng users là id hoặc chưa có cột role/phone
                 const [rows] = await pool.execute(
                     `SELECT * FROM bookings ORDER BY created_at DESC, booking_id DESC`
                 );
@@ -45,80 +54,185 @@ exports.getUserBookings = async (req, res) => {
     }
 };
 
-// 2. TẠO ĐƠN ĐẶT PHÒNG MỚI
+// 2. TẠO ĐƠN ĐẶT PHÒNG MỚI & TỰ ĐỘNG GÁN MÃ PHÒNG + ĐỔI TRẠNG THÁI PHÒNG SANG 'occupied'
 exports.createBooking = async (req, res) => {
+    const conn = await pool.getConnection();
     try {
+        await conn.beginTransaction();
+
         const userId = req.user.user_id ?? req.user.id;
         const { roomName, checkIn, checkOut, adults, children, rooms, totalPrice, image } = req.body;
 
-        const bookingCode = "SR-" + Math.floor(100000 + Math.random() * 900000);
+        const roomsCount = Math.max(1, Number(rooms || 1));
         const guestCount = Number(adults || 2) + Number(children || 0);
+        const bookingCode = "SR-" + Math.floor(100000 + Math.random() * 900000);
+        const typeKeyword = extractRoomTypeKeyword(roomName);
+
+        // Tìm các phòng đang trống khớp loại phòng để giữ phòng ngay khi đặt/thanh toán cọc
+        let candidateRooms = [];
+        if (typeKeyword) {
+            const [matched] = await conn.execute(
+                `SELECT r.room_id, r.room_number
+                 FROM rooms r
+                 INNER JOIN room_types rt ON r.type_id = rt.type_id
+                 WHERE r.is_deleted = FALSE
+                   AND rt.is_deleted = FALSE
+                   AND r.status = 'available'
+                   AND (LOWER(rt.type_name) LIKE ? OR LOWER(r.room_number) LIKE ?)
+                 ORDER BY r.floor_number ASC, r.room_number ASC, r.room_id ASC
+                 FOR UPDATE`,
+                [`%${typeKeyword}%`, `%${typeKeyword}%`]
+            );
+            candidateRooms = matched;
+        }
+
+        if (candidateRooms.length < roomsCount) {
+            const [anyAvailable] = await conn.execute(
+                `SELECT r.room_id, r.room_number
+                 FROM rooms r
+                 INNER JOIN room_types rt ON r.type_id = rt.type_id
+                 WHERE r.is_deleted = FALSE
+                   AND rt.is_deleted = FALSE
+                   AND r.status = 'available'
+                 ORDER BY r.floor_number ASC, r.room_number ASC, r.room_id ASC
+                 FOR UPDATE`
+            );
+            const existingIds = new Set(candidateRooms.map((x) => x.room_id));
+            for (const rm of anyAvailable) {
+                if (!existingIds.has(rm.room_id)) {
+                    candidateRooms.push(rm);
+                }
+            }
+        }
+
+        if (candidateRooms.length < roomsCount) {
+            await conn.rollback();
+            return res.status(409).json({
+                success: false,
+                message: `Hiện không đủ ${roomsCount} phòng trống cho lựa chọn này!`
+            });
+        }
+
+        const assignedRooms = candidateRooms.slice(0, roomsCount);
+        const assignedIds = assignedRooms.map((x) => x.room_id);
+        const assignedNumbers = assignedRooms.map((x) => x.room_number).filter(Boolean);
+        const roomNumberStr = assignedNumbers.join(', ');
+        const primaryRoomId = assignedRooms.length === 1 ? assignedRooms[0].room_id : null;
+
+        const placeholders = assignedIds.map(() => '?').join(', ');
+        await conn.execute(
+            `UPDATE rooms SET status = 'occupied' WHERE room_id IN (${placeholders})`,
+            assignedIds
+        );
 
         const query = `
-            INSERT INTO bookings 
-            (booking_code, user_id, room_name, check_in, check_out, guest_count, rooms_count, total_amount, image_url, booking_status, created_at) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', NOW())
+            INSERT INTO bookings
+            (booking_code, user_id, room_name, room_id, room_number, check_in, check_out, guest_count, rooms_count, total_amount, image_url, booking_status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', NOW())
         `;
 
-        const [result] = await pool.execute(query, [
+        const [result] = await conn.execute(query, [
             bookingCode,
             userId,
             roomName,
+            primaryRoomId,
+            roomNumberStr || null,
             checkIn,
             checkOut,
             guestCount,
-            rooms || 1,
+            roomsCount,
             totalPrice,
             image || 'https://images.unsplash.com/photo-1611892440504-42a792e24d32?w=400&auto=format&fit=crop'
         ]);
+
+        await conn.commit();
 
         res.status(201).json({
             success: true,
             message: "Đặt phòng thành công!",
             bookingId: result.insertId,
-            bookingCode
+            bookingCode,
+            roomId: primaryRoomId,
+            roomNumber: roomNumberStr
         });
     } catch (error) {
+        try {
+            await conn.rollback();
+        } catch {}
         console.error("Lỗi tạo đơn đặt phòng:", error);
         res.status(500).json({ message: "Lỗi Server, vui lòng thử lại sau." });
+    } finally {
+        conn.release();
     }
 };
 
-// 3. HỦY ĐƠN ĐẶT PHÒNG
+// 3. HỦY ĐƠN ĐẶT PHÒNG & TRẢ TRẠNG THÁI PHÒNG VỀ 'available'
 exports.cancelBooking = async (req, res) => {
+    const conn = await pool.getConnection();
     try {
+        await conn.beginTransaction();
+
         const userId = req.user.user_id ?? req.user.id;
         const role = String(req.user.role || '').trim().toLowerCase();
         const bookingId = req.params.id;
 
+        let bookings;
         if (role === 'admin') {
-            const [bookings] = await pool.execute(
-                'SELECT * FROM bookings WHERE booking_id = ? OR booking_code = ?',
+            const [rows] = await conn.execute(
+                'SELECT * FROM bookings WHERE booking_id = ? OR booking_code = ? LIMIT 1',
                 [bookingId, bookingId]
             );
-
-            if (bookings.length === 0) {
-                return res.status(404).json({ message: "Không tìm thấy đơn đặt phòng!" });
-            }
+            bookings = rows;
         } else {
-            const [bookings] = await pool.execute(
-                'SELECT * FROM bookings WHERE (booking_id = ? OR booking_code = ?) AND user_id = ?',
+            const [rows] = await conn.execute(
+                'SELECT * FROM bookings WHERE (booking_id = ? OR booking_code = ?) AND user_id = ? LIMIT 1',
                 [bookingId, bookingId, userId]
             );
+            bookings = rows;
+        }
 
-            if (bookings.length === 0) {
-                return res.status(404).json({ message: "Không tìm thấy đơn đặt phòng hoặc bạn không có quyền hủy!" });
+        if (!bookings || bookings.length === 0) {
+            await conn.rollback();
+            return res.status(404).json({ message: "Không tìm thấy đơn đặt phòng hoặc bạn không có quyền hủy!" });
+        }
+
+        const booking = bookings[0];
+
+        await conn.execute(
+            `UPDATE bookings SET booking_status = 'cancelled' WHERE booking_id = ?`,
+            [booking.booking_id]
+        );
+
+        // Giải phóng phòng nếu đơn có gán room_id hoặc room_number
+        if (booking.room_id) {
+            await conn.execute(
+                `UPDATE rooms SET status = 'available' WHERE room_id = ? AND status = 'occupied'`,
+                [booking.room_id]
+            );
+        } else if (booking.room_number) {
+            const roomCodes = String(booking.room_number)
+                .split(',')
+                .map((s) => s.trim().toUpperCase())
+                .filter(Boolean);
+            if (roomCodes.length > 0) {
+                const placeholders = roomCodes.map(() => '?').join(', ');
+                await conn.execute(
+                    `UPDATE rooms SET status = 'available' WHERE UPPER(room_number) IN (${placeholders}) AND status = 'occupied'`,
+                    roomCodes
+                );
             }
         }
 
-        await pool.execute(
-            `UPDATE bookings SET booking_status = 'cancelled' WHERE booking_id = ? OR booking_code = ?`,
-            [bookingId, bookingId]
-        );
+        await conn.commit();
 
         res.json({ success: true, message: "Đã hủy đơn đặt phòng thành công." });
     } catch (error) {
+        try {
+            await conn.rollback();
+        } catch {}
         console.error("Lỗi hủy đặt phòng:", error);
         res.status(500).json({ message: "Lỗi Server, vui lòng thử lại sau." });
+    } finally {
+        conn.release();
     }
 };

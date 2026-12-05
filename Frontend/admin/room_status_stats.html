@@ -180,6 +180,11 @@
                             <button type="button" class="sp-btn" data-status="occupied">Đang có khách</button>
                             <button type="button" class="sp-btn" data-status="maintenance">Đang bảo trì</button>
                         </div>
+
+                        <button type="button" id="btnOpenAddRoom" class="sp-btn active">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Thêm phòng</span>
+                        </button>
                     </div>
                 </div>
 
@@ -188,6 +193,64 @@
                 </div>
             </section>
         </main>
+    </div>
+
+    <!-- MODAL THÊM / SỬA PHÒNG -->
+    <div id="roomCrudModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.5); z-index:999; align-items:center; justify-content:center;">
+        <div style="background:#fff; width:100%; max-width:440px; border-radius:14px; padding:20px; box-shadow:0 20px 40px rgba(0,0,0,0.2);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                <h3 id="roomModalTitle" style="margin:0;">Thêm phòng mới</h3>
+                <button type="button" id="btnCloseRoomModal" style="border:none; background:transparent; font-size:20px; cursor:pointer;">&times;</button>
+            </div>
+
+            <form id="roomCrudForm">
+                <input type="hidden" id="roomIdInput">
+
+                <div style="margin-bottom:12px;">
+                    <label style="display:block; font-size:13px; margin-bottom:4px;">Loại phòng</label>
+                    <select id="roomTypeSelect" required style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px;">
+                        <option value="1">Standard</option>
+                        <option value="2">Superior</option>
+                        <option value="3">Deluxe</option>
+                        <option value="4">Suite</option>
+                    </select>
+                </div>
+
+                <div style="margin-bottom:12px;">
+                    <label style="display:block; font-size:13px; margin-bottom:4px;">Số phòng</label>
+                    <input type="text" id="roomNumberInput" required placeholder="VD: STD-131" style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px;">
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+                    <div>
+                        <label style="display:block; font-size:13px; margin-bottom:4px;">Tầng</label>
+                        <input type="number" id="roomFloorInput" min="1" max="50" placeholder="VD: 1" style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px;">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:13px; margin-bottom:4px;">Trạng thái</label>
+                        <select id="roomStatusSelect" style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px;">
+                            <option value="available">Đang trống (available)</option>
+                            <option value="maintenance">Đang bảo trì (maintenance)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="margin-bottom:12px;">
+                    <label style="display:block; font-size:13px; margin-bottom:4px;">Giá ghi đè (VND, để trống nếu dùng giá loại phòng)</label>
+                    <input type="number" id="roomPriceOverrideInput" min="0" step="1000" placeholder="VD: 550000" style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px;">
+                </div>
+
+                <div style="margin-bottom:16px;">
+                    <label style="display:block; font-size:13px; margin-bottom:4px;">Mô tả</label>
+                    <input type="text" id="roomDescInput" placeholder="Ghi chú thêm (tùy chọn)" style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px;">
+                </div>
+
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" id="btnCancelRoomModal" style="padding:8px 14px; border:1px solid #cbd5e1; background:#fff; border-radius:8px; cursor:pointer;">Hủy</button>
+                    <button type="submit" id="btnSaveRoomModal" style="padding:8px 16px; border:none; background:#4f46e5; color:#fff; border-radius:8px; cursor:pointer;">Lưu phòng</button>
+                </div>
+            </form>
+        </div>
     </div>
 
     <script src="../js/room_status_stats.js"></script>

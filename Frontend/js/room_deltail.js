@@ -4,50 +4,6 @@
 
 const API_BASE = "http://localhost:5000/api";
 
-document.addEventListener("DOMContentLoaded", () => {
-    const token = localStorage.getItem("token");
-    const user = JSON.parse(localStorage.getItem("user") || "{}");
-    const displayName = user.full_name || user.fullName || user.fullname || user.username;
-
-    if (token && displayName) {
-        const authButtons = document.querySelector(".header-right, .nav-right, .auth-buttons, .header-actions");
-        if (authButtons) {
-            authButtons.innerHTML = `
-                <a href="profile.html" style="display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--navy, #0b2545); font-weight: 600;">
-                    <i class="fa-solid fa-user-circle" style="font-size: 20px;"></i>
-                    <span>${displayName}</span>
-                </a>
-            `;
-        }
-    }
-
-    const categoryEl = document.querySelector(".room-category");
-    const titleEl = document.querySelector(".room-information h2");
-    const descEl = document.querySelector(".room-short-description");
-    const breadcrumbSpan = document.querySelector(".breadcrumb span");
-
-    if (categoryEl) categoryEl.textContent = currentRoom.category;
-    if (titleEl) titleEl.textContent = currentRoom.name;
-    if (descEl) descEl.textContent = currentRoom.desc;
-    if (breadcrumbSpan) breadcrumbSpan.textContent = currentRoom.name;
-
-    const specsItems = document.querySelectorAll(".room-specs .spec-item");
-    if (specsItems.length >= 3) {
-        specsItems[0].querySelector("strong").textContent = currentRoom.specs.size;
-        specsItems[1].querySelector("strong").textContent = currentRoom.specs.bed;
-        specsItems[2].querySelector("strong").textContent = currentRoom.specs.capacity;
-    }
-
-    const priceDisplay = document.querySelector(".price-summary strong");
-    if (priceDisplay) priceDisplay.textContent = roomPrice.toLocaleString("vi-VN") + "đ";
-
-    const mobilePrice = document.querySelector(".room-price-mobile strong");
-    if (mobilePrice) mobilePrice.innerHTML = `${roomPrice.toLocaleString("vi-VN")}đ <small>/ đêm</small>`;
-
-    showImage(0);
-    calculatePrice();
-});
-
 const menuToggle = document.getElementById("menuToggle");
 const navMenu = document.getElementById("navMenu");
 
@@ -115,9 +71,9 @@ const roomsDataMap = {
     }
 };
 
-const currentRoom = roomsDataMap[roomType] || roomsDataMap["deluxe"];
-const galleryImages = currentRoom.images;
-const roomPrice = currentRoom.price;
+let currentRoom = roomsDataMap[roomType] || roomsDataMap["deluxe"];
+let galleryImages = currentRoom.images;
+let roomPrice = currentRoom.price;
 
 let currentImageIndex = 0;
 const mainImage = document.getElementById("mainImage");
@@ -314,6 +270,70 @@ function calculatePrice() {
     if (totalPriceEl) totalPriceEl.textContent = total.toLocaleString("vi-VN") + "đ";
 }
 
+function applyRoomViewData() {
+    const categoryEl = document.querySelector(".room-category");
+    const titleEl = document.querySelector(".room-information h2");
+    const descEl = document.querySelector(".room-short-description");
+    const breadcrumbSpan = document.querySelector(".breadcrumb span");
+
+    if (categoryEl) categoryEl.textContent = currentRoom.category;
+    if (titleEl) titleEl.textContent = currentRoom.name;
+    if (descEl) descEl.textContent = currentRoom.desc;
+    if (breadcrumbSpan) breadcrumbSpan.textContent = currentRoom.name;
+
+    const specsItems = document.querySelectorAll(".room-specs .spec-item");
+    if (specsItems.length >= 3) {
+        specsItems[0].querySelector("strong").textContent = currentRoom.specs.size;
+        specsItems[1].querySelector("strong").textContent = currentRoom.specs.bed;
+        specsItems[2].querySelector("strong").textContent = currentRoom.specs.capacity;
+    }
+
+    const priceDisplay = document.querySelector(".price-summary strong");
+    if (priceDisplay) priceDisplay.textContent = roomPrice.toLocaleString("vi-VN") + "đ";
+
+    const mobilePrice = document.querySelector(".room-price-mobile strong");
+    if (mobilePrice) mobilePrice.innerHTML = `${roomPrice.toLocaleString("vi-VN")}đ <small>/ đêm</small>`;
+
+    calculatePrice();
+}
+
+async function syncRoomPriceFromApi() {
+    try {
+        const res = await fetch(`${API_BASE}/room-types`);
+        if (!res.ok) return;
+        const json = await res.json();
+        const list = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+        if (!list.length) return;
+
+        const keyAliases = {
+            standard: ["standard", "tiêu chuẩn", "tieu chuan"],
+            premium: ["superior", "premium", "cao cấp", "cao cap"],
+            deluxe: ["deluxe"],
+            suite: ["suite"]
+        };
+        const aliases = keyAliases[roomType] || [roomType];
+
+        const matched = list.find((rt) => {
+            const name = String(rt.type_name || rt.name || "").trim().toLowerCase();
+            return aliases.some((a) => name.includes(a));
+        });
+
+        if (matched) {
+            const apiPrice = Number(matched.base_price ?? matched.price);
+            if (Number.isFinite(apiPrice) && apiPrice > 0) {
+                roomPrice = apiPrice;
+                currentRoom.price = apiPrice;
+            }
+            if (matched.description) {
+                currentRoom.desc = matched.description;
+            }
+            applyRoomViewData();
+        }
+    } catch {
+        // Giữ giá mặc định nếu lỗi mạng
+    }
+}
+
 if (checkIn) {
     checkIn.addEventListener("change", () => {
         const selectedDate = new Date(checkIn.value + "T00:00:00");
@@ -398,3 +418,25 @@ if (bookNowBtn) {
         }
     });
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+    const token = localStorage.getItem("token");
+    const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const displayName = user.full_name || user.fullName || user.fullname || user.username;
+
+    if (token && displayName) {
+        const authButtons = document.querySelector(".header-right, .nav-right, .auth-buttons, .header-actions");
+        if (authButtons) {
+            authButtons.innerHTML = `
+                <a href="profile.html" style="display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--navy, #0b2545); font-weight: 600;">
+                    <i class="fa-solid fa-user-circle" style="font-size: 20px;"></i>
+                    <span>${displayName}</span>
+                </a>
+            `;
+        }
+    }
+
+    applyRoomViewData();
+    showImage(0);
+    syncRoomPriceFromApi();
+});

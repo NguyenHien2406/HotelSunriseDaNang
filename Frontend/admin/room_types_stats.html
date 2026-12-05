@@ -136,14 +136,14 @@
 
             <!-- BẢNG CHI TIẾT HIỆU SUẤT TỪNG LOẠI PHÒNG -->
             <section class="st-card">
-                <div class="table-toolbar">
+                <div class="table-toolbar" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
                     <div>
-                        <h3>Bảng thống kê chi tiết theo loại phòng</h3>
-                        <small>Đối chiếu số phòng, lượt đặt, số đêm phòng, doanh thu và tỷ trọng đóng góp</small>
+                        <h3>Bảng thống kê &amp; chỉnh sửa loại phòng</h3>
+                        <small>Đối chiếu số phòng, lượt đặt, số đêm phòng, doanh thu và cập nhật hạng phòng</small>
                     </div>
-                    <div class="search-wrap">
-                        <i class="fa-solid fa-magnifying-glass"></i>
-                        <input type="text" id="roomTypeSearchInput" placeholder="Tìm tên loại phòng...">
+                    <div class="search-wrap" style="position:relative; display:flex; align-items:center;">
+                        <i class="fa-solid fa-magnifying-glass" style="position:absolute; left:10px; color:#64748b;"></i>
+                        <input type="text" id="roomTypeSearchInput" placeholder="Tìm tên loại phòng..." style="padding:7px 10px 7px 32px; border:1px solid #cbd5e1; border-radius:8px;">
                     </div>
                 </div>
 
@@ -157,15 +157,56 @@
                                 <th>Tổng đêm</th>
                                 <th>Doanh thu</th>
                                 <th>Tỷ trọng doanh thu</th>
+                                <th>Thao tác</th>
                             </tr>
                         </thead>
                         <tbody id="roomTypesStatsTableBody">
-                            <tr><td colspan="6" class="empty-td">Chưa có dữ liệu loại phòng.</td></tr>
+                            <tr><td colspan="7" class="empty-td">Chưa có dữ liệu loại phòng.</td></tr>
                         </tbody>
                     </table>
                 </div>
             </section>
         </main>
+    </div>
+
+    <!-- MODAL SỬA LOẠI PHÒNG TỔNG QUAN -->
+    <div id="roomTypeModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.5); z-index:999; align-items:center; justify-content:center; padding:16px;">
+        <div style="background:#fff; width:100%; max-width:440px; border-radius:14px; padding:20px; box-shadow:0 20px 40px rgba(0,0,0,0.2);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                <h3 id="roomTypeModalTitle" style="margin:0;">Sửa loại phòng</h3>
+                <button type="button" id="btnCloseRoomTypeModal" style="border:none; background:transparent; font-size:20px; cursor:pointer;">&times;</button>
+            </div>
+
+            <form id="roomTypeForm">
+                <input type="hidden" id="rtIdInput">
+
+                <div style="margin-bottom:12px;">
+                    <label style="display:block; font-size:13px; margin-bottom:4px;">Tên loại phòng</label>
+                    <input type="text" id="rtNameInput" required placeholder="VD: Standard / Phòng tiêu chuẩn" style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px;">
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+                    <div>
+                        <label style="display:block; font-size:13px; margin-bottom:4px;">Giá / đêm (VND)</label>
+                        <input type="number" id="rtPriceInput" required min="0" step="1000" placeholder="500000" style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px;">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:13px; margin-bottom:4px;">Sức chứa (người)</label>
+                        <input type="number" id="rtCapacityInput" min="1" max="20" value="2" style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px;">
+                    </div>
+                </div>
+
+                <div style="margin-bottom:16px;">
+                    <label style="display:block; font-size:13px; margin-bottom:4px;">Mô tả</label>
+                    <input type="text" id="rtDescInput" placeholder="Mô tả hạng phòng..." style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px;">
+                </div>
+
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" id="btnCancelRoomTypeModal" style="padding:8px 14px; border:1px solid #cbd5e1; background:#fff; border-radius:8px; cursor:pointer;">Hủy</button>
+                    <button type="submit" style="padding:8px 16px; border:none; background:#4f46e5; color:#fff; border-radius:8px; cursor:pointer;">Lưu thay đổi</button>
+                </div>
+            </form>
+        </div>
     </div>
 
     <script src="../js/room_types_stats.js"></script>

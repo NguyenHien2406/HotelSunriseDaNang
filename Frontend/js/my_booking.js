@@ -21,6 +21,14 @@ function getBookingStatus(item) {
     return (item.booking_status || item.status || "pending").toLowerCase();
 }
 
+function escapeHtml(str) {
+    return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
 document.addEventListener("DOMContentLoaded", () => {
     renderBookingHistory();
 });
@@ -61,9 +69,9 @@ async function renderBookingHistory() {
             let statusBadge = "";
 
             if (status === "confirmed" || status === "pending") {
-                statusBadge = '<span class="booking-status status-confirmed">Chờ thanh toán</span>';
+                statusBadge = '<span class="booking-status status-confirmed">Chờ thanh toán cọc</span>';
             } else if (status === "paid" || status === "completed" || status === "checked_in") {
-                statusBadge = '<span class="booking-status" style="background:#dcfce7; color:#15803d;">Đã thanh toán</span>';
+                statusBadge = '<span class="booking-status" style="background:#dcfce7; color:#15803d;">Đã thanh toán cọc</span>';
             } else if (status === "cancelled" || status === "canceled") {
                 statusBadge = '<span class="booking-status status-cancelled">Đã hủy</span>';
             }
@@ -77,24 +85,30 @@ async function renderBookingHistory() {
                 `;
             }
 
-            const adultsCount = item.adults || 2;
+            const adultsCount = item.adults || item.guest_count || 2;
             const roomsCount = item.rooms_count || item.rooms || 1;
             const totalPrice = parseAmount(item.total_amount ?? item.totalPrice ?? 0);
             const roomName = item.room_name || "Phòng khách sạn Sunrise";
+            const assignedRoomCode = item.room_number || item.room_code || "";
             const checkIn = item.check_in ? String(item.check_in).split("T")[0] : "";
             const checkOut = item.check_out ? String(item.check_out).split("T")[0] : "";
             const imageUrl = item.image_url || item.image || "../assets/images/room-deluxe.jpg";
             const bookingIdCode = item.booking_code || `#SR-${bookingId}`;
 
+            const roomCodeBadge = assignedRoomCode
+                ? `<p style="margin: 6px 0;"><span style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:3px 10px; border-radius:6px; font-size:13px; font-weight:600;"><i class="fa-solid fa-door-open" style="margin-right:5px;"></i>Mã phòng: ${escapeHtml(assignedRoomCode)}</span></p>`
+                : `<p style="margin: 6px 0; font-size: 13px; color: #64748b;"><i class="fa-solid fa-door-closed" style="margin-right:5px;"></i>Mã phòng: <em>Sẽ gán sau khi thanh toán cọc</em></p>`;
+
             return `
                 <div class="booking-item-card">
-                    <img src="${imageUrl}" alt="${roomName}">
+                    <img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(roomName)}">
                     <div class="booking-info">
                         ${statusBadge}
-                        <h3>${roomName}</h3>
-                        <p><i class="fa-regular fa-calendar" style="margin-right: 5px;"></i> Nhận phòng: <strong>${checkIn}</strong> — Trả phòng: <strong>${checkOut}</strong></p>
-                        <p><i class="fa-solid fa-users" style="margin-right: 5px;"></i> Số khách: <strong>${adultsCount} người lớn</strong> · Số phòng: <strong>${roomsCount} phòng</strong></p>
-                        <p style="font-size: 12px; color: #94a3b8;">Mã đặt phòng: ${bookingIdCode}</p>
+                        <h3>${escapeHtml(roomName)}</h3>
+                        ${roomCodeBadge}
+                        <p><i class="fa-regular fa-calendar" style="margin-right: 5px;"></i> Nhận phòng: <strong>${escapeHtml(checkIn)}</strong> — Trả phòng: <strong>${escapeHtml(checkOut)}</strong></p>
+                        <p><i class="fa-solid fa-users" style="margin-right: 5px;"></i> Số khách: <strong>${escapeHtml(adultsCount)} người lớn</strong> · Số phòng: <strong>${escapeHtml(roomsCount)} phòng</strong></p>
+                        <p style="font-size: 12px; color: #94a3b8;">Mã đặt phòng: ${escapeHtml(bookingIdCode)}</p>
                     </div>
                     <div class="booking-action-col">
                         <div>
@@ -127,7 +141,8 @@ window.payBookingFromMyBooking = async function(bookingId) {
         const result = await response.json();
 
         if (response.ok && result.success !== false) {
-            alert("Thanh toán đơn phòng thành công từ ví!");
+            const assignedMsg = result.roomNumber ? ` Mã phòng đã gán: ${result.roomNumber}` : "";
+            alert(`Thanh toán đơn phòng thành công từ ví!${assignedMsg}`);
             renderBookingHistory();
         } else {
             alert(result.message || "Thanh toán thất bại!");

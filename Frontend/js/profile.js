@@ -18,6 +18,14 @@ function parseAmount(val) {
   return Number.isFinite(num) ? num : 0;
 }
 
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 let profile = {
   fullName: loggedInUser.full_name || loggedInUser.fullName || loggedInUser.fullname || "Nguyễn Văn Hiến",
   email: loggedInUser.email || "hiennguyen@gmail.com",
@@ -88,10 +96,10 @@ async function renderBookings() {
       const status = (item.booking_status || item.status || "pending").toLowerCase();
 
       if (status === "confirmed" || status === "pending") {
-        statusBadge = "Chờ thanh toán";
+        statusBadge = "Chờ thanh toán cọc";
         statusClass = "pending";
       } else if (status === "paid" || status === "completed" || status === "checked_in") {
-        statusBadge = "Đã thanh toán";
+        statusBadge = "Đã thanh toán cọc";
         statusClass = "success";
       } else if (status === "cancelled" || status === "canceled") {
         statusBadge = "Đã hủy";
@@ -110,19 +118,25 @@ async function renderBookings() {
       }
 
       const roomName = item.room_name || "Phòng khách sạn Sunrise";
+      const assignedRoomCode = item.room_number || item.room_code || "";
       const checkIn = item.check_in ? String(item.check_in).split("T")[0] : "";
       const checkOut = item.check_out ? String(item.check_out).split("T")[0] : "";
       const roomsCount = item.rooms_count || item.rooms || 1;
       const totalPrice = parseAmount(item.total_amount ?? item.totalPrice ?? 0);
       const imageUrl = item.image_url || item.image || "https://images.unsplash.com/photo-1611892440504-42a792e24d32?w=400&auto=format&fit=crop";
 
+      const roomCodeHtml = assignedRoomCode
+        ? `<p style="margin: 4px 0;"><span style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:2px 8px; border-radius:6px; font-size:12px; font-weight:600;"><i class="fa-solid fa-door-open"></i> Mã phòng: ${escapeHtml(assignedRoomCode)}</span></p>`
+        : `<p style="margin: 4px 0; font-size: 12px; color: #64748b;"><i class="fa-solid fa-door-closed"></i> Mã phòng: <em>Sẽ gán sau khi thanh toán cọc</em></p>`;
+
       return `
         <article class="booking-item" style="display: flex; gap: 15px; align-items: center; border-bottom: 1px solid #e2e8f0; padding: 15px 0;">
-          <img src="${imageUrl}" alt="${roomName}" style="width: 100px; height: 75px; object-fit: cover; border-radius: 8px;">
+          <img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(roomName)}" style="width: 100px; height: 75px; object-fit: cover; border-radius: 8px;">
           <div class="booking-details" style="flex: 1;">
-            <h3 style="font-size: 16px; margin-bottom: 4px;">${roomName}</h3>
-            <p style="font-size: 13px; color: #64748b; margin-bottom: 2px;"><i class="fa-regular fa-calendar"></i> Nhận phòng: ${checkIn} — Trả phòng: ${checkOut}</p>
-            <p style="font-size: 13px; color: #64748b; margin-bottom: 2px;"><i class="fa-solid fa-users"></i> Số phòng: <strong>${roomsCount} phòng</strong> Mã đơn: <strong>#${item.booking_code || bookingId}</strong></p>
+            <h3 style="font-size: 16px; margin-bottom: 4px;">${escapeHtml(roomName)}</h3>
+            ${roomCodeHtml}
+            <p style="font-size: 13px; color: #64748b; margin-bottom: 2px;"><i class="fa-regular fa-calendar"></i> Nhận phòng: ${escapeHtml(checkIn)} — Trả phòng: ${escapeHtml(checkOut)}</p>
+            <p style="font-size: 13px; color: #64748b; margin-bottom: 2px;"><i class="fa-solid fa-users"></i> Số phòng: <strong>${escapeHtml(roomsCount)} phòng</strong> · Mã đơn: <strong>#${escapeHtml(item.booking_code || bookingId)}</strong></p>
             <p style="font-size: 12px; color: #dc2626; font-weight: bold; margin-top: 4px;">Tổng tiền: ${totalPrice.toLocaleString("vi-VN")}đ</p>
             ${actionBtns}
           </div>
@@ -151,9 +165,9 @@ window.profilePayBooking = async function(bookingId) {
     const result = await response.json();
 
     if (response.ok && result.success !== false) {
-      showToast("Thanh toán thành công từ ví!");
-      renderBookings();
-      renderWallet();
+      const assignedMsg = result.roomNumber ? ` (Mã phòng: ${result.roomNumber})` : "";
+      showToast(`Thanh toán thành công từ ví!${assignedMsg}`);
+      await Promise.all([renderBookings(), renderPayments(), renderWallet()]);
     } else {
       showToast(result.message || "Thanh toán thất bại!");
     }
@@ -177,7 +191,7 @@ window.profileCancelBooking = async function(bookingId) {
 
     if (response.ok && result.success !== false) {
       showToast("Đã hủy đặt phòng thành công.");
-      renderBookings();
+      await Promise.all([renderBookings(), renderWallet()]);
     } else {
       showToast(result.message || "Không thể hủy đơn phòng!");
     }
@@ -211,10 +225,10 @@ async function renderPayments() {
 
       body.innerHTML = payments.map(item => `
         <tr>
-          <td><strong>${item.transaction_code || item.reference_code || item.id}</strong></td>
-          <td>${item.description}</td>
-          <td><strong style="color: #dc2626;">${item.amount}</strong></td>
-          <td>${new Date(item.created_at || item.date).toLocaleString("vi-VN")}</td>
+          <td><strong>${escapeHtml(item.transaction_code || item.reference_code || item.id)}</strong></td>
+          <td>${escapeHtml(item.description)}</td>
+          <td><strong style="color: #dc2626;">${escapeHtml(item.amount)}</strong></td>
+          <td>${escapeHtml(new Date(item.created_at || item.date).toLocaleString("vi-VN"))}</td>
           <td><span class="status success">Thành công</span></td>
         </tr>
       `).join("");
@@ -258,11 +272,11 @@ async function renderWallet() {
 
         historyBody.innerHTML = history.map(item => `
           <tr>
-            <td><strong>${item.transaction_code || item.id}</strong></td>
-            <td>${item.description}</td>
-            <td><strong style="color: ${item.amount && String(item.amount).startsWith("+") ? "#167443" : "#dc2626"};">${item.amount}</strong></td>
-            <td>${item.created_at ? new Date(item.created_at).toLocaleString("vi-VN") : "Vừa xong"}</td>
-            <td><span class="status success">${item.status || "Thành công"}</span></td>
+            <td><strong>${escapeHtml(item.transaction_code || item.id)}</strong></td>
+            <td>${escapeHtml(item.description)}</td>
+            <td><strong style="color: ${item.amount && String(item.amount).startsWith("+") ? "#167443" : "#dc2626"};">${escapeHtml(item.amount)}</strong></td>
+            <td>${escapeHtml(item.created_at ? new Date(item.created_at).toLocaleString("vi-VN") : "Vừa xong")}</td>
+            <td><span class="status success">${escapeHtml(item.status || "Thành công")}</span></td>
           </tr>
         `).join("");
       }
