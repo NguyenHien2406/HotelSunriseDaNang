@@ -27,6 +27,21 @@ let filterStatus = "all";
 let filterType = "all";
 let searchKeyword = "";
 
+// Lưu tên khách trực tiếp (walk-in / đổi thủ công) theo room_id hoặc room_number
+const manualGuestByRoomKey = safeParseJSON("sunriseManualRoomGuests", {});
+
+function saveManualGuests() {
+    try {
+        localStorage.setItem("sunriseManualRoomGuests", JSON.stringify(manualGuestByRoomKey));
+    } catch {}
+}
+
+function getRoomManualKey(room) {
+    if (room?.room_id && !room._isFallback) return `id:${room.room_id}`;
+    if (room?.room_number) return `num:${normalizeText(room.room_number)}`;
+    return "";
+}
+
 function setText(id, text) {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
@@ -124,25 +139,35 @@ function computeRoomStates(rooms, bookings) {
     const activeRooms = (Array.isArray(rooms) && rooms.length > 0 ? rooms : buildFallbackRooms())
         .filter((r) => !r.is_deleted);
 
-    const activeBookings = (Array.isArray(bookings) ? bookings : []).filter(isActiveBooking);
+    // Sắp xếp booking từ cũ đến mới để đơn mới nhất luôn ghi đè lên phòng nếu có
+    const activeBookings = (Array.isArray(bookings) ? bookings : [])
+        .filter(isActiveBooking)
+        .sort((a, b) => Number(a.booking_id || 0) - Number(b.booking_id || 0));
 
-    // Chỉ gán thông tin khách nếu booking gắn trực tiếp tới room_id hoặc room_number cụ thể
     const guestByRoomId = new Map();
     const guestByRoomNumber = new Map();
 
     activeBookings.forEach((b) => {
         const guestName = b.guest_name || b.customer_full_name || b.contact_name || b.customer_name || "";
-        if (b.room_id != null) {
+        if (b.room_id != null && String(b.room_id).trim() !== "") {
             guestByRoomId.set(Number(b.room_id), guestName);
         }
         if (b.room_number) {
-            guestByRoomNumber.set(normalizeText(b.room_number), guestName);
+            String(b.room_number)
+                .split(",")
+                .map((s) => normalizeText(s))
+                .filter(Boolean)
+                .forEach((code) => {
+                    guestByRoomNumber.set(code, guestName);
+                });
         }
     });
 
     return activeRooms.map((r) => {
         const typeName = r.type_name || r.room_type || "Standard";
         const rawStatus = normalizeText(r.status || "available");
+        const manualKey = getRoomManualKey(r);
+        const manualGuest = manualKey ? (manualGuestByRoomKey[manualKey] || "") : "";
 
         let computedStatus = "available";
         let statusLabel = "Đang trống";
@@ -155,18 +180,22 @@ function computeRoomStates(rooms, bookings) {
             statusLabel = "Đang có khách";
         }
 
-        const matchedGuest =
-            r.guest_name ||
-            guestByRoomId.get(Number(r.room_id)) ||
-            guestByRoomNumber.get(normalizeText(r.room_number)) ||
-            "";
+        let guestName = "";
+        if (computedStatus === "occupied") {
+            guestName =
+                manualGuest ||
+                guestByRoomId.get(Number(r.room_id)) ||
+                guestByRoomNumber.get(normalizeText(r.room_number)) ||
+                r.guest_name ||
+                "Khách đặt trực tiếp";
+        }
 
         return {
             ...r,
             type_name: typeName,
             computedStatus,
             statusLabel,
-            guest_name: computedStatus === "occupied" ? matchedGuest : ""
+            guest_name: guestName
         };
     });
 }
@@ -319,15 +348,40 @@ function getFilteredRooms(items) {
     });
 }
 
-function ensureOccupiedOptionInSelect(selectEl) {
-    if (!selectEl) return;
-    const exists = Array.from(selectEl.options).some((opt) => opt.value === "occupied");
-    if (!exists) {
-        const opt = document.createElement("option");
-        opt.value = "occupied";
-        opt.textContent = "Đang có khách (occupied)";
-        selectEl.appendChild(opt);
+function ensureOccupiedOptionAndGuestField(modal, statusSelect) {
+    if (statusSelect) {
+        const exists = Array.from(statusSelect.options).some((opt) => opt.value === "occupied");
+        if (!exists) {
+            const opt = document.createElement("option");
+            opt.value = "occupied";
+            opt.textContent = "Đang có khách (occupied)";
+            statusSelect.appendChild(opt);
+        }
     }
+
+    let guestGroup = document.getElementById("roomGuestNameGroup");
+    if (!guestGroup && modal && statusSelect) {
+        guestGroup = document.createElement("div");
+        guestGroup.id = "roomGuestNameGroup";
+        guestGroup.style.marginTop = "10px";
+        guestGroup.innerHTML = `
+            <label for="roomGuestNameInput" style="display:block; font-size:13px; font-weight:600; margin-bottom:4px;">Tên khách lưu trú (nếu đổi sang Đang có khách)</label>
+            <input type="text" id="roomGuestNameInput" placeholder="VD: Nguyễn Văn A (để trống nếu là khách mới)" style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:6px; box-sizing:border-box;">
+        `;
+        statusSelect.parentElement?.insertAdjacentElement("afterend", guestGroup);
+    }
+
+    const toggleGuestField = () => {
+        if (!guestGroup || !statusSelect) return;
+        guestGroup.style.display = statusSelect.value === "occupied" ? "block" : "none";
+    };
+
+    if (statusSelect && !statusSelect.dataset.guestListenerAttached) {
+        statusSelect.addEventListener("change", toggleGuestField);
+        statusSelect.dataset.guestListenerAttached = "1";
+    }
+
+    return toggleGuestField;
 }
 
 function openRoomModal(room = null) {
@@ -335,7 +389,7 @@ function openRoomModal(room = null) {
     if (!modal) return;
 
     const statusSelect = document.getElementById("roomStatusSelect");
-    ensureOccupiedOptionInSelect(statusSelect);
+    const toggleGuestField = ensureOccupiedOptionAndGuestField(modal, statusSelect);
 
     document.getElementById("roomModalTitle").textContent = room
         ? `Sửa phòng ${room.room_number || ""}`
@@ -353,6 +407,16 @@ function openRoomModal(room = null) {
         else if (curSt === "occupied") statusSelect.value = "occupied";
         else statusSelect.value = "available";
     }
+
+    const guestInput = document.getElementById("roomGuestNameInput");
+    if (guestInput) {
+        const manualKey = room ? getRoomManualKey(room) : "";
+        guestInput.value = curSt === "occupied" && manualKey && manualGuestByRoomKey[manualKey]
+            ? manualGuestByRoomKey[manualKey]
+            : "";
+    }
+
+    if (toggleGuestField) toggleGuestField();
 
     document.getElementById("roomPriceOverrideInput").value = room?.price_override ?? "";
     document.getElementById("roomDescInput").value = room?.description || "";
@@ -374,11 +438,15 @@ async function submitRoomCrudForm(e) {
     }
 
     const roomId = document.getElementById("roomIdInput").value.trim();
+    const roomNumberClean = document.getElementById("roomNumberInput").value.trim().toUpperCase();
+    const statusVal = document.getElementById("roomStatusSelect").value;
+    const guestInputVal = (document.getElementById("roomGuestNameInput")?.value || "").trim();
+
     const payload = {
         type_id: Number(document.getElementById("roomTypeSelect").value),
-        room_number: document.getElementById("roomNumberInput").value.trim(),
+        room_number: roomNumberClean,
         floor_number: document.getElementById("roomFloorInput").value,
-        status: document.getElementById("roomStatusSelect").value,
+        status: statusVal,
         price_override: document.getElementById("roomPriceOverrideInput").value,
         description: document.getElementById("roomDescInput").value.trim()
     };
@@ -400,6 +468,34 @@ async function submitRoomCrudForm(e) {
             alert(data.message || "Không thể lưu thông tin phòng.");
             return;
         }
+
+        const savedId = roomId || data.room_id;
+        const idKey = savedId ? `id:${savedId}` : "";
+        const numKey = roomNumberClean ? `num:${normalizeText(roomNumberClean)}` : "";
+
+        // Khi đổi sang available hoặc maintenance -> xóa khách thủ công và bỏ liên kết phòng cũ của booking đã trả
+        if (statusVal !== "occupied") {
+            if (idKey) delete manualGuestByRoomKey[idKey];
+            if (numKey) delete manualGuestByRoomKey[numKey];
+
+            cachedBookings = (Array.isArray(cachedBookings) ? cachedBookings : []).map((b) => {
+                const sameId = savedId && Number(b.room_id) === Number(savedId);
+                const sameNum = roomNumberClean && String(b.room_number || "")
+                    .split(",")
+                    .map((s) => normalizeText(s))
+                    .includes(normalizeText(roomNumberClean));
+                if (sameId || sameNum) {
+                    return { ...b, room_id: null, room_number: null };
+                }
+                return b;
+            });
+        } else {
+            // Khi đổi sang occupied -> lưu tên khách mới (nếu có) hoặc gán nhãn khách mới để không dính khách cũ
+            const labelGuest = guestInputVal || "Khách đặt trực tiếp";
+            if (idKey) manualGuestByRoomKey[idKey] = labelGuest;
+            if (numKey) manualGuestByRoomKey[numKey] = labelGuest;
+        }
+        saveManualGuests();
 
         closeRoomModal();
         await syncRoomStatusData();
@@ -429,6 +525,11 @@ async function deleteRoomById(room) {
         if (!res.ok || data.success === false) {
             alert(data.message || "Không thể xóa phòng.");
             return;
+        }
+        const manualKey = getRoomManualKey(room);
+        if (manualKey) {
+            delete manualGuestByRoomKey[manualKey];
+            saveManualGuests();
         }
         await syncRoomStatusData();
         alert(data.message || "Đã xóa phòng.");
