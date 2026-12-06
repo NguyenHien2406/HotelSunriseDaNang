@@ -1,6 +1,9 @@
-const allRooms = [
+const API_BASE_URL = "http://localhost:5000/api";
+
+const DEFAULT_ROOMS = [
   {
     id: 1,
+    type_id: 1,
     name: "Phòng tiêu chuẩn",
     type: "Tiêu chuẩn",
     price: 850000,
@@ -11,6 +14,7 @@ const allRooms = [
   },
   {
     id: 2,
+    type_id: 2,
     name: "Phòng cao cấp",
     type: "Cao cấp",
     price: 1200000,
@@ -21,6 +25,7 @@ const allRooms = [
   },
   {
     id: 3,
+    type_id: 3,
     name: "Phòng Deluxe",
     type: "Deluxe",
     price: 1600000,
@@ -31,6 +36,7 @@ const allRooms = [
   },
   {
     id: 4,
+    type_id: 4,
     name: "Phòng Suite",
     type: "Suite",
     price: 2000000,
@@ -40,6 +46,8 @@ const allRooms = [
     description: "Trải nghiệm nghỉ dưỡng cao cấp, đỉnh cao của sự sang trọng với phòng khách riêng biệt và ban công rộng hướng biển."
   }
 ];
+
+let allRooms = DEFAULT_ROOMS.map((r) => ({ ...r }));
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -53,14 +61,79 @@ function showToast(message) {
   showToast.timer = setTimeout(() => toast.classList.remove("show"), 2600);
 }
 
+function normalizeTypeKey(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (s.includes("standard") || s.includes("tiêu chuẩn") || s.includes("tieu chuan")) return "standard";
+  if (s.includes("superior") || s.includes("cao cấp") || s.includes("cao cap") || s.includes("premium")) return "superior";
+  if (s.includes("deluxe")) return "deluxe";
+  if (s.includes("suite")) return "suite";
+  return s;
+}
+
+function parsePrice(val) {
+  if (typeof val === "number") return Number.isFinite(val) && val > 0 ? val : 0;
+  if (!val) return 0;
+  const num = Number(String(val).replace(/[^\d.-]/g, ""));
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
+async function syncPricesFromApi() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/room-types`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const list = Array.isArray(data)
+      ? data
+      : (Array.isArray(data?.data) ? data.data : (Array.isArray(data?.room_types) ? data.room_types : []));
+
+    if (!Array.isArray(list) || list.length === 0) return;
+
+    const activeTypes = list.filter((rt) => !rt.is_deleted && String(rt.status || "active").toLowerCase() !== "inactive");
+    if (activeTypes.length === 0) return;
+
+    const byKey = new Map();
+    const byId = new Map();
+
+    activeTypes.forEach((rt) => {
+      const nameRaw = rt.type_name || rt.room_type || rt.name || "";
+      const key = normalizeTypeKey(nameRaw);
+      const price = parsePrice(rt.base_price ?? rt.price ?? 0);
+      const cap = Number(rt.capacity || 0);
+      const desc = rt.description ? String(rt.description).trim() : "";
+
+      if (rt.type_id != null) byId.set(Number(rt.type_id), { price, cap, desc, nameRaw });
+      if (key) byKey.set(key, { price, cap, desc, nameRaw });
+    });
+
+    allRooms = DEFAULT_ROOMS.map((baseRoom) => {
+      const roomKey = normalizeTypeKey(baseRoom.type) || normalizeTypeKey(baseRoom.name);
+      const matched =
+        (baseRoom.type_id != null && byId.get(Number(baseRoom.type_id))) ||
+        byKey.get(roomKey) ||
+        null;
+
+      if (!matched) return { ...baseRoom };
+
+      return {
+        ...baseRoom,
+        price: matched.price > 0 ? matched.price : baseRoom.price,
+        maxGuests: matched.cap > 0 ? matched.cap : baseRoom.maxGuests,
+        description: matched.desc || baseRoom.description
+      };
+    });
+  } catch (err) {
+    console.warn("Không thể đồng bộ giá từ API room-types, dùng giá mặc định:", err);
+  }
+}
+
 // Thiết lập mặc định ngày nhận/trả phòng hôm nay & ngày mai
 function initDefaultDates() {
   const today = new Date();
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);
 
-  const formatDateStr = (d) => d.toISOString().split('T')[0];
-  
+  const formatDateStr = (d) => d.toISOString().split("T")[0];
+
   const checkinInput = $("#filterCheckin");
   const checkoutInput = $("#filterCheckout");
 
@@ -72,7 +145,7 @@ function initDefaultDates() {
 function renderRooms(roomsToRender) {
   const container = $("#roomSearchList");
   const countText = $("#resultCountText");
-  
+
   if (countText) countText.innerHTML = `Tìm thấy <strong>${roomsToRender.length}</strong> phòng phù hợp`;
 
   if (!container) return;
@@ -95,7 +168,7 @@ function renderRooms(roomsToRender) {
       <div style="text-align: right; display: flex; flex-direction: column; justify-content: center; gap: 10px; border-left: 1px solid var(--line); padding-left: 20px;">
         <div>
           <span style="font-size: 12px; color: var(--muted); display: block;">Giá từ</span>
-          <strong style="font-size: 20px; color: #dc2626; font-family: 'Playfair Display', serif;">${new Intl.NumberFormat('vi-VN').format(room.price)}đ</strong>
+          <strong style="font-size: 20px; color: #dc2626; font-family: 'Playfair Display', serif;">${new Intl.NumberFormat("vi-VN").format(room.price)}đ</strong>
           <small style="color: var(--muted); display: block;">/ đêm</small>
         </div>
         <a href="room_detail.html?type=${room.type === 'Tiêu chuẩn' ? 'standard' : room.type === 'Cao cấp' ? 'premium' : room.type === 'Deluxe' ? 'deluxe' : 'suite'}" class="gold-button" style="padding: 10px 20px; font-size: 13px; text-decoration:none; display:inline-block;">Xem chi tiết</a>
@@ -106,31 +179,26 @@ function renderRooms(roomsToRender) {
 
 // Logic bộ lọc và sắp xếp
 function handleFilterAndSort() {
-  const maxPrice = Number($("#priceRange").value);
-  const adults = Number($("#filterAdults").value);
-  const children = Number($("#filterChildren").value);
+  const maxPrice = Number($("#priceRange")?.value || 5000000);
+  const adults = Number($("#filterAdults")?.value || 0);
+  const children = Number($("#filterChildren")?.value || 0);
   const totalGuestsNeeded = adults + children;
 
-  // Lấy các hạng phòng được check
   const selectedTypes = $$("input[name='roomType']:checked").map(cb => cb.value);
-  // Lấy các tiện ích được check
   const selectedAmenities = $$("input[name='amenity']:checked").map(cb => cb.value);
 
-  // Lọc dữ liệu
   let filtered = allRooms.filter(room => {
     if (room.price > maxPrice) return false;
     if (room.maxGuests < totalGuestsNeeded) return false;
-    if (!selectedTypes.includes(room.type)) return false;
+    if (selectedTypes.length > 0 && !selectedTypes.includes(room.type)) return false;
 
-    // Kiểm tra tiện ích
     const matchAmenities = selectedAmenities.every(am => room.amenities.includes(am));
     if (!matchAmenities) return false;
 
     return true;
   });
 
-  // Sắp xếp
-  const sortVal = $("#sortSelect").value;
+  const sortVal = $("#sortSelect")?.value || "default";
   if (sortVal === "price-asc") {
     filtered.sort((a, b) => a.price - b.price);
   } else if (sortVal === "price-desc") {
@@ -140,15 +208,17 @@ function handleFilterAndSort() {
   renderRooms(filtered);
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
   initDefaultDates();
   renderRooms(allRooms);
+  await syncPricesFromApi();
+  handleFilterAndSort();
 
   // Hiển thị tên user trên header nếu đã đăng nhập
   const user = JSON.parse(localStorage.getItem("user") || "{}");
-  if (user.fullname || user.username) {
+  if (user.fullname || user.full_name || user.username) {
     const userSpan = $("#headerUserName");
-    if (userSpan) userSpan.textContent = user.fullname || user.username;
+    if (userSpan) userSpan.textContent = user.fullname || user.full_name || user.username;
   }
 
   // Cập nhật text khoảng giá khi kéo slider
@@ -156,15 +226,16 @@ document.addEventListener("DOMContentLoaded", () => {
   const priceRangeVal = $("#priceRangeVal");
   if (priceRange && priceRangeVal) {
     priceRange.addEventListener("input", () => {
-      priceRangeVal.textContent = new Intl.NumberFormat('vi-VN').format(priceRange.value) + "đ";
+      priceRangeVal.textContent = new Intl.NumberFormat("vi-VN").format(priceRange.value) + "đ";
     });
   }
 
   // Lắng nghe sự kiện submit hoặc thay đổi bộ lọc
   const filterForm = $("#filterForm");
   if (filterForm) {
-    filterForm.addEventListener("submit", (e) => {
+    filterForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      await syncPricesFromApi();
       handleFilterAndSort();
       showToast("Đã cập nhật kết quả tìm kiếm!");
     });
@@ -178,10 +249,11 @@ document.addEventListener("DOMContentLoaded", () => {
   // Đặt lại bộ lọc
   const resetBtn = $("#resetFilterBtn");
   if (resetBtn) {
-    resetBtn.addEventListener("click", () => {
+    resetBtn.addEventListener("click", async () => {
       if (filterForm) filterForm.reset();
       if (priceRangeVal) priceRangeVal.textContent = "5.000.000đ";
       initDefaultDates();
+      await syncPricesFromApi();
       renderRooms(allRooms);
       showToast("Đã đặt lại bộ lọc.");
     });

@@ -40,7 +40,7 @@ button {
 }
 
 /* ==========================================================================
-   2. HEADER & BRANDING
+2. HEADER & BRANDING
    ========================================================================== */
 .site-header {
   height: 88px;
@@ -99,24 +99,90 @@ button {
 .main-nav {
   display: flex;
   align-items: center;
-  gap: clamp(14px, 2.1vw, 34px);
+  gap: clamp(8px, 1.4vw, 22px);
   height: 100%;
 }
 
-.main-nav a {
+.main-nav a,
+.main-nav .dropdown > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
   font-size: 14px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.94);
+  background: transparent;
   white-space: nowrap;
-  transition: 0.2s;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
 
-.main-nav a:hover {
-  color: var(--gold);
+.main-nav a:hover,
+.main-nav .dropdown:hover > a {
+  background: linear-gradient(135deg, #ffe7b8, #f2be68);
+  color: #172b46;
 }
 
 .main-nav a:first-child {
-  display: flex;
+  display: inline-flex;
   gap: 9px;
   align-items: center;
+}
+
+/* Dropdown menu Phòng nghỉ */
+.main-nav .dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+}
+
+.main-nav .dropdown > a i,
+.main-nav .dropdown > a .fa-chevron-down,
+.main-nav .dropdown > a svg {
+  display: none !important;
+}
+
+.main-nav .dropdown-content {
+  position: absolute;
+  top: calc(100% - 14px);
+  left: 0;
+  min-width: 195px;
+  padding: 8px;
+  background: #fff;
+  color: var(--ink);
+  border-radius: 10px;
+  border: 1px solid #edf0f5;
+  box-shadow: 0 12px 28px rgba(15, 42, 72, 0.16);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+  z-index: 120;
+}
+
+.main-nav .dropdown:hover .dropdown-content,
+.main-nav .dropdown:focus-within .dropdown-content {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.main-nav .dropdown-content a {
+  display: block;
+  padding: 9px 12px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  background: transparent;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.main-nav .dropdown-content a:hover {
+  background: #fff3dc;
+  color: #b87b1e;
 }
 
 .header-actions {
@@ -130,16 +196,24 @@ button {
 .logout-top {
   border: 1px solid var(--gold);
   border-radius: 30px;
-  padding: 11px 15px;
+  padding: 11px 16px;
   color: #fff;
   background: transparent;
   font-size: 13px;
+  font-weight: 600;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease, filter 0.2s ease;
 }
 
 .account-pill {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 9px;
+}
+
+.account-pill:hover {
+  background: rgba(229, 173, 76, 0.14);
+  color: var(--gold-light);
+  transform: translateY(-1px);
 }
 
 .logout-top {
@@ -148,16 +222,31 @@ button {
   font-weight: 700;
 }
 
+.logout-top:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
 .menu-toggle {
   display: none;
-  background: none;
-  border: 0;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  width: 40px;
+  height: 40px;
   color: white;
-  font-size: 22px;
+  font-size: 20px;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.2s ease;
+}
+
+.menu-toggle:hover {
+  background: rgba(255, 255, 255, 0.16);
 }
 
 /* ==========================================================================
-   3. HERO BANNER & LAYOUT STRUCTURE
+3. HERO BANNER & LAYOUT STRUCTURE
    ========================================================================== */
 .page-hero {
   height: 190px;
@@ -215,7 +304,7 @@ button {
 }
 
 /* ==========================================================================
-   4. SIDEBAR NAVIGATION
+4. SIDEBAR NAVIGATION
    ========================================================================== */
 .sidebar {
   padding: 18px 14px;
@@ -321,7 +410,7 @@ button {
 }
 
 /* ==========================================================================
-   5. CONTENT SECTIONS & FORMS
+5. CONTENT SECTIONS & FORMS
    ========================================================================== */
 .content-column {
   min-width: 0;
@@ -400,8 +489,7 @@ button {
   color: #14263d;
 }
 
-.gold-button:hover,
-.logout-top:hover {
+.gold-button:hover {
   filter: brightness(1.04);
 }
 
@@ -544,7 +632,7 @@ button {
 }
 
 /* ==========================================================================
-   6. BOOKINGS, TABLES & TOAST NOTIFICATIONS
+6. BOOKINGS, TABLES & TOAST NOTIFICATIONS
    ========================================================================== */
 .booking-list {
   display: grid;
@@ -669,7 +757,7 @@ button {
 }
 
 /* ==========================================================================
-   7. FOOTER
+7. FOOTER
    ========================================================================== */
 .site-footer {
   min-height: 105px;
@@ -720,7 +808,7 @@ button {
 }
 
 /* ==========================================================================
-   8. RESPONSIVE DESIGN (MEDIA QUERIES)
+8. RESPONSIVE DESIGN (MEDIA QUERIES)
    ========================================================================== */
 @media (max-width: 1120px) {
   .site-header {
@@ -733,10 +821,12 @@ button {
     font-size: 21px;
   }
   .main-nav {
-    gap: 13px;
+    gap: 8px;
   }
-  .main-nav a {
+  .main-nav a,
+  .main-nav .dropdown > a {
     font-size: 12px;
+    padding: 7px 11px;
   }
   .header-actions {
     gap: 6px;
@@ -756,7 +846,7 @@ button {
     height: 76px;
   }
   .menu-toggle {
-    display: block;
+    display: inline-flex;
     margin-left: auto;
   }
   .main-nav {
@@ -770,14 +860,37 @@ button {
     padding: 14px 5%;
     align-items: stretch;
     flex-direction: column;
-    gap: 0;
+    gap: 4px;
   }
   .main-nav.open {
     display: flex;
   }
-  .main-nav a {
-    padding: 12px 0;
+  .main-nav a,
+  .main-nav .dropdown > a {
+    padding: 11px 14px;
     font-size: 14px;
+  }
+  .main-nav .dropdown {
+    height: auto;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .main-nav .dropdown-content {
+    position: static;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    margin-top: 6px;
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: none;
+  }
+  .main-nav .dropdown-content a {
+    color: #fff;
+  }
+  .main-nav .dropdown-content a:hover {
+    background: rgba(255, 224, 162, 0.16);
+    color: var(--gold-light);
   }
   .header-actions {
     display: none;
