@@ -1,6 +1,4 @@
-// =========================================
-// HOTEL SUNRISE - ADMIN COMMON JS (SYNC USER DATA)
-// =========================================
+
 
 const ADMIN_API_BASE = "http://localhost:5000/api";
 const ADMIN_LOGIN_URL = "../../login.html";

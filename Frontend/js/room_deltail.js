@@ -1,6 +1,3 @@
-// =========================================
-// SUNRISE HOTEL - ROOM DETAIL JAVASCRIPT (MYSQL API & AUTH)
-// =========================================
 
 const API_BASE = "http://localhost:5000/api";
 

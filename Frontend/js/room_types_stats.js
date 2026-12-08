@@ -1,6 +1,3 @@
-// =========================================
-// HOTEL SUNRISE - ROOM TYPES STATISTICS JS
-// =========================================
 
 const API_BASE_URL = "http://localhost:5000/api";
 const LOGIN_PAGE_URL = "../../login.html";
