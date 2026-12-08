@@ -33,7 +33,7 @@ exports.getAllRooms = async (req, res) => {
             `SELECT
                 r.room_id,
                 r.type_id,
-                rt.type_name,
+                COALESCE(rt.type_name, 'Standard') AS type_name,
                 rt.base_price,
                 rt.capacity,
                 rt.area_m2,
@@ -46,9 +46,9 @@ exports.getAllRooms = async (req, res) => {
                 r.created_at,
                 r.updated_at
              FROM rooms r
-             INNER JOIN room_types rt ON r.type_id = rt.type_id
-             WHERE r.is_deleted = FALSE AND rt.is_deleted = FALSE
-             ORDER BY r.floor_number ASC, r.room_number ASC, r.room_id ASC`
+             LEFT JOIN room_types rt ON r.type_id = rt.type_id
+             WHERE r.is_deleted = FALSE
+             ORDER BY r.room_id ASC`
         );
 
         res.json({ success: true, data: rows });
@@ -74,7 +74,6 @@ exports.createRoom = async (req, res) => {
         const floorVal = floor_number !== '' && floor_number != null ? Number(floor_number) : null;
         const priceOverrideVal = price_override !== '' && price_override != null ? Number(price_override) : null;
 
-        // Kiểm tra trùng số phòng
         const [existing] = await pool.execute(
             'SELECT room_id, is_deleted FROM rooms WHERE room_number = ? LIMIT 1',
             [cleanRoomNumber]
@@ -131,20 +130,20 @@ exports.updateRoom = async (req, res) => {
         }
 
         const cur = currentRows[0];
-        const nextTypeId = type_id != null && type_id !== '' ? Number(type_id) : cur.type_id;
+        const parsedTypeId = type_id != null && type_id !== '' ? Number(type_id) : cur.type_id;
+        const nextTypeId = Number.isInteger(parsedTypeId) && parsedTypeId > 0 ? parsedTypeId : cur.type_id;
         const nextRoomNumber = room_number && String(room_number).trim()
             ? String(room_number).trim().toUpperCase()
             : cur.room_number;
         const nextFloor = floor_number !== '' && floor_number !== undefined
-            ? (floor_number === null ? null : Number(floor_number))
+            ? (floor_number === null || Number.isNaN(Number(floor_number)) ? null : Number(floor_number))
             : cur.floor_number;
         const nextPriceOverride = price_override !== '' && price_override !== undefined
-            ? (price_override === null ? null : Number(price_override))
+            ? (price_override === null || Number.isNaN(Number(price_override)) ? null : Number(price_override))
             : cur.price_override;
         const nextStatus = normalizeRoomStatus(status, cur.status);
         const nextDesc = description !== undefined ? (description || null) : cur.description;
 
-        // Kiểm tra trùng mã phòng với phòng khác
         const [dup] = await pool.execute(
             'SELECT room_id FROM rooms WHERE room_number = ? AND room_id <> ? AND is_deleted = FALSE LIMIT 1',
             [nextRoomNumber, roomId]
@@ -160,7 +159,32 @@ exports.updateRoom = async (req, res) => {
             [nextTypeId, nextRoomNumber, nextFloor, nextPriceOverride, nextStatus, nextDesc, roomId]
         );
 
-        res.json({ success: true, message: 'Cập nhật phòng thành công!', status: nextStatus });
+        const [updatedRows] = await pool.execute(
+            `SELECT
+                r.room_id,
+                r.type_id,
+                COALESCE(rt.type_name, 'Standard') AS type_name,
+                rt.base_price,
+                rt.capacity,
+                rt.area_m2,
+                r.room_number,
+                r.floor_number,
+                r.price_override,
+                r.status,
+                r.description,
+                r.updated_at
+             FROM rooms r
+             LEFT JOIN room_types rt ON r.type_id = rt.type_id
+             WHERE r.room_id = ? AND r.is_deleted = FALSE`,
+            [roomId]
+        );
+
+        res.json({
+            success: true,
+            message: 'Cập nhật phòng thành công!',
+            status: nextStatus,
+            data: updatedRows[0] || null
+        });
     } catch (error) {
         console.error('Lỗi cập nhật phòng:', error);
         res.status(500).json({ success: false, message: 'Lỗi Server khi cập nhật phòng.' });

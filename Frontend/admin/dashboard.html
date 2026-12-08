@@ -67,9 +67,34 @@
                     <i class="fa-solid fa-magnifying-glass"></i>
                     <input type="text" id="quickSearchInput" placeholder="Tìm đơn, khách hàng, phòng...">
                 </div>
-                <button type="button" class="icon-btn" title="Thông báo">
-                    <i class="fa-regular fa-bell"></i>
-                </button>
+
+                <div class="notif-wrap" id="notifWrap">
+                    <button type="button" class="icon-btn notif-btn" id="btnNotifBell" title="Thông báo đơn chờ xác nhận">
+                        <i class="fa-regular fa-bell"></i>
+                        <span class="notif-badge" id="notifBadge" style="display: none;">0</span>
+                    </button>
+
+                    <div class="notif-dropdown" id="notifDropdown">
+                        <div class="notif-header">
+                            <div>
+                                <strong>Đơn chờ xác nhận</strong>
+                                <small id="notifSubCount">0 đơn mới</small>
+                            </div>
+                            <button type="button" class="notif-refresh" id="btnRefreshNotif" title="Làm mới">
+                                <i class="fa-solid fa-rotate-right"></i>
+                            </button>
+                        </div>
+
+                        <div class="notif-list" id="notifPendingList">
+                            <div class="notif-empty">Không có đơn nào đang chờ xác nhận.</div>
+                        </div>
+
+                        <div class="notif-footer">
+                            <a href="bookings_stats.html">Xem tất cả đơn đặt phòng &rarr;</a>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="profile-chip">
                     <img id="adminAvatar" src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop" alt="Admin">
                     <div class="profile-meta">

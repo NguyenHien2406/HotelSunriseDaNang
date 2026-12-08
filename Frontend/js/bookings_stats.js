@@ -1,13 +1,9 @@
-// =========================================
-// HOTEL SUNRISE - BOOKINGS STATISTICS JS
-// =========================================
-
 const API_BASE_URL = "http://localhost:5000/api";
 const LOGIN_PAGE_URL = "../../login.html";
 const USER_HOME_URL = "../../index.html";
 
 let bookingsCache = [];
-let activeStatusFilter = "all"; // "all" | "pending" | "confirmed" | "staying" | "completed" | "cancelled"
+let activeStatusFilter = "all";
 let searchQuery = "";
 let barChartInst = null;
 let donutChartInst = null;
@@ -71,8 +67,14 @@ function calcNights(checkIn, checkOut) {
     return diff > 0 ? diff : 1;
 }
 
-// Chuẩn hóa 5 trạng thái theo yêu cầu:
-// "pending" (Chờ xác nhận) | "confirmed" (Đã xác nhận) | "staying" (Đang lưu trú) | "completed" (Đã hoàn thành) | "cancelled" (Đã hủy)
+function getBookingId(item) {
+    return item.booking_id ?? item.id ?? item.booking_code ?? "";
+}
+
+function getBookingKey(item) {
+    return String(item.booking_code || item.booking_id || item.id || "");
+}
+
 function mapBookingStatus5(item) {
     const raw = String(item.booking_status || item.status || "").trim().toLowerCase();
 
@@ -225,6 +227,24 @@ function renderCharts(list, counts) {
     }
 }
 
+function renderActionButtons(item, st) {
+    const id = getBookingId(item);
+
+    if (st === "pending" && id) {
+        return `
+            <div style="display:inline-flex;align-items:center;white-space:nowrap;">
+                <button type="button" class="btn-bk-confirm" data-action="confirm" data-id="${id}" style="padding:5px 10px;border:0;border-radius:6px;background:#16a34a;color:#fff;font-size:12px;font-weight:600;cursor:pointer;margin-right:6px;">Xác nhận</button>
+                <button type="button" class="btn-bk-cancel" data-action="cancel" data-id="${id}" style="padding:5px 10px;border:0;border-radius:6px;background:#ef4444;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Hủy</button>
+            </div>
+        `;
+    }
+
+    if (item.room_number) {
+        return `<span style="font-size:12px;color:#167443;font-weight:600;">P.${item.room_number}</span>`;
+    }
+    return `<span style="color:#94a3b8;font-size:12px;">—</span>`;
+}
+
 function renderBookingsTable(list) {
     const tbody = document.getElementById("bookingsStatsTableBody");
     if (!tbody) return;
@@ -238,6 +258,9 @@ function renderBookingsTable(list) {
             item.booking_code,
             item.room_name,
             item.room_type,
+            item.room_number,
+            item.room_code,
+            item.room_floor,
             item.customer_full_name,
             item.contact_name,
             item.customer_username
@@ -246,7 +269,7 @@ function renderBookingsTable(list) {
     });
 
     if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="empty-td">Không có đơn đặt phòng nào khớp bộ lọc.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="empty-td">Không có đơn đặt phòng nào khớp bộ lọc.</td></tr>`;
         return;
     }
 
@@ -267,6 +290,7 @@ function renderBookingsTable(list) {
                 <td>${nights}</td>
                 <td><strong>${formatVND(totalAmt)}</strong></td>
                 <td><span class="s-badge ${meta.badgeCls}">${meta.label}</span></td>
+                <td>${renderActionButtons(item, st)}</td>
             </tr>
         `;
     }).join("");
@@ -300,8 +324,181 @@ function setActiveFilterStatus(statusKey) {
     renderBookingsTable(bookingsCache);
 }
 
+function buildAssignedRoomInfo(item) {
+    const idStr = String(getBookingId(item)).padStart(3, "0");
+    const roomNumber = String(item.room_number || item.roomNumber || "302");
+    const floorMatch = roomNumber.match(/\d+/);
+    const derivedFloor = floorMatch ? `Tầng ${floorMatch[0][0]}` : "Tầng 3";
+
+    return {
+        room_code: item.room_code || (item.room_id ? `MP-${item.room_id}` : `MP-${idStr}`),
+        room_name: item.room_name || item.room_type || "Phòng Sunrise Đà Nẵng",
+        room_number: roomNumber,
+        room_floor: item.room_floor || item.floor || derivedFloor
+    };
+}
+
+function applyRefundLocally(booking, serverNewBalance) {
+    const amount = parseAmount(booking.total_amount ?? booking.totalPrice ?? 0);
+    if (amount <= 0) return;
+
+    const rawWallet = safeParseJSON("sunriseWallet", 0);
+    const currentBalance = typeof rawWallet === "object" && rawWallet !== null
+        ? parseAmount(rawWallet.balance ?? 0)
+        : parseAmount(rawWallet);
+
+    const nextBalance = (serverNewBalance !== undefined && serverNewBalance !== null)
+        ? Math.max(0, parseAmount(serverNewBalance))
+        : currentBalance + amount;
+
+    localStorage.setItem("sunriseWallet", JSON.stringify(
+        typeof rawWallet === "object" && rawWallet !== null
+            ? { ...rawWallet, balance: nextBalance }
+            : nextBalance
+    ));
+
+    const txs = safeParseJSON("userWalletTxs", []);
+    const list = Array.isArray(txs) ? txs : [];
+    list.unshift({
+        code: `RF-${Date.now().toString().slice(-6)}`,
+        description: `Hoàn tiền hủy đơn ${booking.booking_code || `#${getBookingId(booking)}`}`,
+        amount: `+${amount.toLocaleString("vi-VN")}đ`,
+        date: new Date().toLocaleString("vi-VN"),
+        status: "Hoàn tiền"
+    });
+    localStorage.setItem("userWalletTxs", JSON.stringify(list));
+}
+
+async function callBackendBookingAction(id, action) {
+    const token = getToken();
+    if (!token) return { ok: true, data: null };
+    const headers = { "Content-Type": "application/json", "Authorization": `Bearer ${token}` };
+
+    const attempts = action === "confirm"
+        ? [
+            { url: `${API_BASE_URL}/bookings/${id}/confirm`, method: "POST", body: JSON.stringify({ action: "confirm" }) },
+            { url: `${API_BASE_URL}/bookings/${id}/status`, method: "PATCH", body: JSON.stringify({ status: "confirmed" }) }
+        ]
+        : [
+            { url: `${API_BASE_URL}/bookings/${id}/cancel`, method: "PUT", body: JSON.stringify({ action: "cancel" }) },
+            { url: `${API_BASE_URL}/bookings/${id}/cancel`, method: "POST", body: JSON.stringify({ action: "cancel" }) },
+            { url: `${API_BASE_URL}/bookings/${id}/status`, method: "PATCH", body: JSON.stringify({ status: "cancelled" }) }
+        ];
+
+    for (const reqCfg of attempts) {
+        try {
+            const res = await fetch(reqCfg.url, {
+                method: reqCfg.method,
+                headers,
+                body: reqCfg.body
+            });
+            const json = await res.json().catch(() => ({}));
+            if (res.ok && json.success !== false) {
+                return { ok: true, data: json.data || json.booking || json };
+            }
+            if (res.status === 400 || res.status === 403 || res.status === 404 || res.status === 409) {
+                return { ok: false, message: json.message || "Thao tác không hợp lệ." };
+            }
+        } catch {
+        }
+    }
+    return { ok: false, message: "Không thể kết nối đến máy chủ." };
+}
+
+async function handleBookingAction(bookingId, action) {
+    const idx = bookingsCache.findIndex((b) => String(getBookingId(b)) === String(bookingId));
+    if (idx === -1) return;
+
+    const target = bookingsCache[idx];
+    if (mapBookingStatus5(target) !== "pending") return;
+
+    if (action === "confirm") {
+        if (!confirm(`Xác nhận đơn đặt phòng của ${target.customer_full_name || target.contact_name || "khách hàng"}?`)) return;
+
+        const apiRes = await callBackendBookingAction(bookingId, "confirm");
+        if (!apiRes.ok) {
+            alert(apiRes.message || "Không thể xác nhận đơn đặt phòng.");
+            return;
+        }
+
+        const apiData = apiRes.data || {};
+        const assigned = buildAssignedRoomInfo({ ...target, ...apiData });
+
+        bookingsCache[idx] = {
+            ...target,
+            ...apiData,
+            status: "confirmed",
+            booking_status: "confirmed",
+            ...assigned
+        };
+        localStorage.setItem("userBookings", JSON.stringify(bookingsCache));
+        updateStatsView();
+        alert(`Đã xác nhận đơn!\nMã phòng: ${assigned.room_code}\nTên phòng: ${assigned.room_name}\nSố phòng: ${assigned.room_number}\nTầng: ${assigned.room_floor}`);
+    } else if (action === "cancel") {
+        const refundAmt = parseAmount(target.total_amount ?? target.totalPrice ?? 0);
+        if (!confirm(`Hủy đơn đặt phòng này và hoàn lại ${formatVND(refundAmt)} vào ví người dùng?`)) return;
+
+        const apiRes = await callBackendBookingAction(bookingId, "cancel");
+        if (!apiRes.ok) {
+            alert(apiRes.message || "Không thể hủy đơn đặt phòng.");
+            return;
+        }
+
+        const apiData = apiRes.data || {};
+        bookingsCache[idx] = {
+            ...target,
+            ...apiData,
+            status: "cancelled",
+            booking_status: "cancelled",
+            refunded: true
+        };
+        applyRefundLocally(bookingsCache[idx], apiData.newBalance);
+        localStorage.setItem("userBookings", JSON.stringify(bookingsCache));
+        updateStatsView();
+        alert(`Đã hủy đơn và hoàn lại ${formatVND(refundAmt)} vào ví người dùng.`);
+    }
+}
+
+function mergeServerAndLocalBookings(apiList, localList) {
+    const map = new Map();
+    const safeLocal = Array.isArray(localList) ? localList : [];
+    const safeApi = Array.isArray(apiList) ? apiList : [];
+
+    safeLocal.forEach((item) => {
+        const key = getBookingKey(item);
+        if (!key) return;
+        const st = mapBookingStatus5(item);
+        map.set(key, { ...item, status: st, booking_status: st });
+    });
+
+    safeApi.forEach((item) => {
+        const key = getBookingKey(item);
+        if (!key) return;
+        const prev = map.get(key);
+        const apiSt = mapBookingStatus5(item);
+        const prevSt = prev ? mapBookingStatus5(prev) : "pending";
+
+        if (prev && prevSt === "pending" && apiSt !== "pending") {
+            map.set(key, { ...item, ...prev, status: "pending", booking_status: "pending" });
+        } else {
+            const merged = { ...(prev || {}), ...item, status: apiSt, booking_status: apiSt };
+            if (apiSt === "confirmed" && !merged.room_code && (prev?.room_code || merged.room_number)) {
+                Object.assign(merged, buildAssignedRoomInfo(merged));
+            }
+            map.set(key, merged);
+        }
+    });
+
+    return Array.from(map.values()).sort((a, b) => {
+        const tA = new Date(a.created_at || a.check_in || 0).getTime() || 0;
+        const tB = new Date(b.created_at || b.check_in || 0).getTime() || 0;
+        return tB - tA;
+    });
+}
+
 async function syncBookingsData() {
-    bookingsCache = safeParseJSON("userBookings", []);
+    const localList = safeParseJSON("userBookings", []);
+    bookingsCache = Array.isArray(localList) ? localList : [];
     updateStatsView();
 
     const token = getToken();
@@ -315,13 +512,12 @@ async function syncBookingsData() {
             const data = await res.json();
             const arr = Array.isArray(data) ? data : (data.data || data.bookings || null);
             if (Array.isArray(arr)) {
-                bookingsCache = arr;
-                localStorage.setItem("userBookings", JSON.stringify(arr));
+                bookingsCache = mergeServerAndLocalBookings(arr, bookingsCache);
+                localStorage.setItem("userBookings", JSON.stringify(bookingsCache));
                 updateStatsView();
                 return;
             }
         } catch {
-            // thử endpoint tiếp theo
         }
     }
 }
@@ -338,6 +534,12 @@ function bindEvents() {
             const key = this.dataset.filter || "all";
             setActiveFilterStatus(activeStatusFilter === key ? "all" : key);
         });
+    });
+
+    document.getElementById("bookingsStatsTableBody")?.addEventListener("click", function (e) {
+        const btn = e.target.closest("button[data-action][data-id]");
+        if (!btn) return;
+        handleBookingAction(btn.dataset.id, btn.dataset.action);
     });
 
     document.getElementById("bookingSearchInput")?.addEventListener("input", function () {

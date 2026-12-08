@@ -6,6 +6,29 @@ const API_BASE_URL = "http://localhost:5000/api";
 const LOGIN_PAGE_URL = "../../login.html";
 const USER_HOME_URL = "../../index.html";
 
+const CANONICAL_ROOM_TYPES = [
+    {
+        key: "standard",
+        name: "Phòng tiêu chuẩn",
+        aliases: ["standard", "tiêu chuẩn", "tieu chuan", "phòng tiêu chuẩn", "phong tieu chuan"]
+    },
+    {
+        key: "premium",
+        name: "Phòng cao cấp",
+        aliases: ["premium", "superior", "cao cấp", "cao cap", "phòng cao cấp", "phong cao cap"]
+    },
+    {
+        key: "deluxe",
+        name: "Phòng Deluxe",
+        aliases: ["deluxe", "phòng deluxe", "phong deluxe"]
+    },
+    {
+        key: "suite",
+        name: "Phòng Suite",
+        aliases: ["suite", "phòng suite", "phong suite"]
+    }
+];
+
 let roomTypesCache = [];
 let roomsCache = [];
 let bookingsCache = [];
@@ -64,6 +87,20 @@ function escapeHtml(str) {
         .replace(/"/g, "&quot;");
 }
 
+function canonicalizeRoomTypeName(rawName) {
+    const cleaned = String(rawName || "").trim().toLowerCase();
+    if (!cleaned) return "Phòng tiêu chuẩn";
+
+    for (const item of CANONICAL_ROOM_TYPES) {
+        if (cleaned === item.name.toLowerCase()) return item.name;
+        if (item.aliases.some((alias) => cleaned.includes(alias))) {
+            return item.name;
+        }
+    }
+
+    return String(rawName).trim();
+}
+
 function isCancelled(item) {
     const st = String(item.booking_status || item.status || "").trim().toLowerCase();
     return ["cancelled", "canceled", "rejected", "failed", "refunded", "expired", "da_huy"].includes(st);
@@ -79,17 +116,29 @@ function calcNights(checkIn, checkOut) {
 }
 
 function inferRoomTypeFromBooking(b, roomLookup) {
-    if (b.room_type) return String(b.room_type).trim();
-    if (b.category_name) return String(b.category_name).trim();
+    if (b.room_type) return canonicalizeRoomTypeName(b.room_type);
+    if (b.category_name) return canonicalizeRoomTypeName(b.category_name);
     const rId = String(b.room_id ?? b.room_number ?? "").trim().toLowerCase();
-    if (rId && roomLookup.has(rId)) return roomLookup.get(rId);
+    if (rId && roomLookup.has(rId)) return canonicalizeRoomTypeName(roomLookup.get(rId));
 
     const rName = String(b.room_name || "").toLowerCase();
-    if (rName.includes("suite") || rName.includes("vip") || rName.includes("president")) return "Suite";
-    if (rName.includes("deluxe") || rName.includes("sea") || rName.includes("ocean")) return "Deluxe";
-    if (rName.includes("superior") || rName.includes("cao cấp")) return "Superior";
-    if (rName.includes("family") || rName.includes("gia đình")) return "Family";
-    return "Standard";
+    if (rName.includes("suite") || rName.includes("vip") || rName.includes("president")) return "Phòng Suite";
+    if (rName.includes("deluxe") || rName.includes("sea") || rName.includes("ocean")) return "Phòng Deluxe";
+    if (rName.includes("superior") || rName.includes("cao cấp") || rName.includes("cao cap") || rName.includes("premium")) return "Phòng cao cấp";
+    return "Phòng tiêu chuẩn";
+}
+
+function persistCanonicalRoomTypes(rows) {
+    try {
+        const snapshot = rows.map((r) => ({
+            type_id: r.type_id,
+            type_name: r.type,
+            base_price: r.base_price,
+            capacity: r.capacity,
+            description: r.description
+        }));
+        localStorage.setItem("sunriseRoomTypes", JSON.stringify(snapshot));
+    } catch {}
 }
 
 function renderDateHeader() {
@@ -116,8 +165,8 @@ function aggregateRoomTypes() {
     const map = new Map();
     const roomLookup = new Map();
 
-    const ensureType = (t, meta = {}) => {
-        const key = String(t || "Standard").trim() || "Standard";
+    const ensureType = (rawType, meta = {}) => {
+        const key = canonicalizeRoomTypeName(rawType);
         if (!map.has(key)) {
             map.set(key, {
                 type_id: meta.type_id ?? null,
@@ -133,9 +182,9 @@ function aggregateRoomTypes() {
         } else {
             const cur = map.get(key);
             if (meta.type_id != null) cur.type_id = meta.type_id;
-            if (meta.base_price != null) cur.base_price = meta.base_price;
+            if (meta.base_price) cur.base_price = meta.base_price;
             if (meta.capacity != null) cur.capacity = meta.capacity;
-            if (meta.description !== undefined) cur.description = meta.description;
+            if (meta.description) cur.description = meta.description;
             if (meta.room_count != null && cur.roomCount === 0) cur.roomCount = Number(meta.room_count) || 0;
         }
         return map.get(key);
@@ -157,19 +206,20 @@ function aggregateRoomTypes() {
 
     (Array.isArray(roomsCache) ? roomsCache : []).forEach((r) => {
         if (r.is_deleted) return;
-        const t = String(r.room_type || r.category_name || r.type_name || "Standard").trim() || "Standard";
-        const row = ensureType(t, {
+        const rawT = String(r.room_type || r.category_name || r.type_name || "Phòng tiêu chuẩn").trim() || "Phòng tiêu chuẩn";
+        const canonicalT = canonicalizeRoomTypeName(rawT);
+        const row = ensureType(canonicalT, {
             type_id: r.type_id ?? null,
             base_price: parseAmount(r.base_price ?? r.price_override ?? 0)
         });
         const hasExplicitCount = (Array.isArray(roomTypesCache) ? roomTypesCache : []).some(
-            (rt) => String(rt.type_name || "").trim().toLowerCase() === t.toLowerCase() && rt.room_count != null
+            (rt) => canonicalizeRoomTypeName(rt.type_name || rt.room_type || rt.name || "") === canonicalT && rt.room_count != null
         );
         if (!hasExplicitCount) {
             row.roomCount += 1;
         }
         const keys = [r.room_id, r.id, r.room_number, r.room_code].filter((x) => x != null);
-        keys.forEach((k) => roomLookup.set(String(k).trim().toLowerCase(), t));
+        keys.forEach((k) => roomLookup.set(String(k).trim().toLowerCase(), canonicalT));
     });
 
     (Array.isArray(bookingsCache) ? bookingsCache : []).forEach((b) => {
@@ -183,7 +233,9 @@ function aggregateRoomTypes() {
         }
     });
 
-    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue || b.bookingsCount - a.bookingsCount || (a.type_id || 999) - (b.type_id || 999));
+    return Array.from(map.values()).sort(
+        (a, b) => b.revenue - a.revenue || b.bookingsCount - a.bookingsCount || (a.type_id || 999) - (b.type_id || 999)
+    );
 }
 
 function renderRoomTypeKpis(rows) {
@@ -268,9 +320,10 @@ function openRoomTypeModal(item) {
     const modal = document.getElementById("roomTypeModal");
     if (!modal) return;
 
-    document.getElementById("roomTypeModalTitle").textContent = `Sửa loại phòng: ${item.type}`;
+    const canonicalName = canonicalizeRoomTypeName(item.type);
+    document.getElementById("roomTypeModalTitle").textContent = `Sửa loại phòng: ${canonicalName}`;
     document.getElementById("rtIdInput").value = item.type_id ?? "";
-    document.getElementById("rtNameInput").value = item.type ?? "";
+    document.getElementById("rtNameInput").value = canonicalName;
     document.getElementById("rtPriceInput").value = item.base_price ?? 0;
     document.getElementById("rtCapacityInput").value = item.capacity ?? 2;
     document.getElementById("rtDescInput").value = item.description ?? "";
@@ -332,6 +385,7 @@ function renderRoomTypesTable(rows) {
 
 function updateRoomTypesView() {
     const rows = aggregateRoomTypes();
+    persistCanonicalRoomTypes(rows);
     renderRoomTypeKpis(rows);
     renderRoomTypeCharts(rows);
     renderRoomTypesTable(rows);
@@ -405,8 +459,9 @@ function bindEvents() {
             return;
         }
 
+        const canonicalName = canonicalizeRoomTypeName(document.getElementById("rtNameInput").value.trim());
         const payload = {
-            type_name: document.getElementById("rtNameInput").value.trim(),
+            type_name: canonicalName,
             base_price: Number(document.getElementById("rtPriceInput").value || 0),
             capacity: Number(document.getElementById("rtCapacityInput").value || 2),
             description: document.getElementById("rtDescInput").value.trim()
@@ -438,7 +493,7 @@ function bindEvents() {
     document.getElementById("btnLogout")?.addEventListener("click", function (e) {
         e.preventDefault();
         if (confirm("Bạn có chắc chắn muốn đăng xuất?")) {
-            ["token", "authToken", "user", "sunriseProfile", "userBookings", "sunriseWallet", "userPayments", "userWalletTxs"]
+            ["token", "authToken", "user", "sunriseProfile", "userBookings", "sunriseWallet", "userPayments", "userWalletTxs", "sunriseRoomTypes"]
                 .forEach((k) => localStorage.removeItem(k));
             window.location.href = LOGIN_PAGE_URL;
         }

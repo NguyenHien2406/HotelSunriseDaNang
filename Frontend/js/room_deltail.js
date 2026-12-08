@@ -80,6 +80,116 @@ const mainImage = document.getElementById("mainImage");
 const thumbnails = document.querySelectorAll(".thumbnail");
 const imageCounter = document.getElementById("imageCounter");
 
+function parseAmount(val) {
+    if (typeof val === "number") return Number.isFinite(val) ? val : 0;
+    if (!val) return 0;
+    const cleaned = String(val).replace(/[^\d.-]/g, "");
+    const num = Number(cleaned);
+    return Number.isFinite(num) ? num : 0;
+}
+
+function getLocalWalletBalance() {
+    try {
+        const raw = JSON.parse(localStorage.getItem("sunriseWallet") || "0");
+        if (typeof raw === "object" && raw !== null) return parseAmount(raw.balance ?? 0);
+        return parseAmount(raw);
+    } catch {
+        return 0;
+    }
+}
+
+function setLocalWalletBalance(newBalance) {
+    const safeBalance = Math.max(0, parseAmount(newBalance));
+    try {
+        const raw = JSON.parse(localStorage.getItem("sunriseWallet") || "0");
+        if (typeof raw === "object" && raw !== null) {
+            localStorage.setItem("sunriseWallet", JSON.stringify({ ...raw, balance: safeBalance }));
+        } else {
+            localStorage.setItem("sunriseWallet", JSON.stringify(safeBalance));
+        }
+    } catch {
+        localStorage.setItem("sunriseWallet", JSON.stringify(safeBalance));
+    }
+}
+
+function appendWalletTx(description, amount) {
+    try {
+        const txs = JSON.parse(localStorage.getItem("userWalletTxs") || "[]");
+        const list = Array.isArray(txs) ? txs : [];
+        list.unshift({
+            code: `PAY-${Date.now().toString().slice(-6)}`,
+            description,
+            amount: `-${Number(amount).toLocaleString("vi-VN")}đ`,
+            date: new Date().toLocaleString("vi-VN"),
+            status: "Thành công"
+        });
+        localStorage.setItem("userWalletTxs", JSON.stringify(list));
+    } catch {}
+}
+
+function savePendingBookingLocal(bookingPayload, apiResult) {
+    try {
+        const existing = JSON.parse(localStorage.getItem("userBookings") || "[]");
+        const list = Array.isArray(existing) ? existing : [];
+        const code = apiResult?.bookingCode || apiResult?.booking_code || ("SR-" + Math.floor(100000 + Math.random() * 900000));
+
+        const newBooking = {
+            booking_id: apiResult?.bookingId || apiResult?.booking_id || Date.now(),
+            booking_code: code,
+            user_id: bookingPayload.user_id,
+            room_name: bookingPayload.roomName,
+            room_type: currentRoom.category,
+            check_in: bookingPayload.checkIn,
+            check_out: bookingPayload.checkOut,
+            adults: bookingPayload.adults,
+            children: bookingPayload.children,
+            rooms_count: bookingPayload.rooms,
+            total_amount: bookingPayload.totalPrice,
+            image_url: bookingPayload.image,
+            booking_status: "pending",
+            status: "pending",
+            room_code: null,
+            room_number: null,
+            room_floor: null,
+            created_at: new Date().toISOString()
+        };
+
+        const filtered = list.filter((item) => String(item.booking_code || item.booking_id || item.id) !== String(code));
+        filtered.unshift(newBooking);
+        localStorage.setItem("userBookings", JSON.stringify(filtered));
+    } catch {}
+}
+
+async function applyWalletDeduction(token, deductAmount, apiRemainingBalance) {
+    if (apiRemainingBalance !== undefined && apiRemainingBalance !== null && apiRemainingBalance !== "") {
+        const parsedRemaining = Math.max(0, parseAmount(apiRemainingBalance));
+        setLocalWalletBalance(parsedRemaining);
+        return parsedRemaining;
+    }
+
+    const deductedLocal = Math.max(0, getLocalWalletBalance() - Number(deductAmount || 0));
+    setLocalWalletBalance(deductedLocal);
+
+    try {
+        const res = await fetch(`${API_BASE}/wallet`, {
+            headers: { "Authorization": `Bearer ${token}` }
+        });
+        if (res.ok) {
+            const json = await res.json();
+            const rawBal = json?.balance ?? json?.data?.balance;
+            if (rawBal !== undefined && rawBal !== null) {
+                const serverBalance = Math.max(0, parseAmount(rawBal));
+                if (serverBalance < deductedLocal) {
+                    setLocalWalletBalance(serverBalance);
+                    return serverBalance;
+                }
+            }
+        }
+    } catch {}
+
+    return deductedLocal;
+}
+
 function showImage(index) {
     if (index < 0) index = galleryImages.length - 1;
     if (index >= galleryImages.length) index = 0;
@@ -329,9 +439,7 @@ async function syncRoomPriceFromApi() {
             }
             applyRoomViewData();
         }
-    } catch {
-        // Giữ giá mặc định nếu lỗi mạng
-    }
+    } catch {}
 }
 
 if (checkIn) {
@@ -391,7 +499,9 @@ if (bookNowBtn) {
             rooms: guestData.rooms,
             rooms_count: guestData.rooms,
             totalPrice: totalPriceValue,
-            total_amount: totalPriceValue
+            total_amount: totalPriceValue,
+            booking_status: "pending",
+            status: "pending"
         };
 
         try {
@@ -407,7 +517,10 @@ if (bookNowBtn) {
             const result = await response.json();
 
             if (response.ok && result.success !== false) {
-                alert("Đặt phòng thành công! Chuyển hướng đến lịch sử đặt phòng...");
+                savePendingBookingLocal(bookingData, result);
+                appendWalletTx(`Đặt phòng ${currentRoom.name} (${checkIn.value} - ${checkOut.value})`, totalPriceValue);
+                await applyWalletDeduction(token, totalPriceValue, result.remainingBalance ?? result.balance);
+                alert("Đặt phòng thành công! Tiền đã được trừ và đơn đang chờ xác nhận.");
                 window.location.href = "my_booking.html";
             } else {
                 alert(result.message || "Đặt phòng thất bại!");

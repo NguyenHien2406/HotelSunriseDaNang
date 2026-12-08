@@ -61,6 +61,21 @@ function formatVND(val) {
     return (Number.isFinite(n) ? Math.round(n) : 0).toLocaleString("vi-VN") + "đ";
 }
 
+function formatShortDate(raw) {
+    if (!raw) return "--";
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return String(raw).split("T")[0];
+    return d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+}
+
+function escapeHtml(str) {
+    return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
 function renderDateBadge() {
     const el = document.getElementById("currentDateBadge");
     if (!el) return;
@@ -84,8 +99,8 @@ function renderHeader(user) {
 function classifyStatus(item) {
     const st = String(item.booking_status || item.status || "").trim().toLowerCase();
     if (["completed", "checked_out", "delivered", "success", "succeeded"].includes(st)) return "completed";
-    if (["paid", "checked_in", "active", "in_use"].includes(st)) return "active";
-    if (["pending", "confirming", "confirmed", "waiting", "unpaid", ""].includes(st)) return "pending";
+    if (["paid", "checked_in", "active", "in_use", "confirmed"].includes(st)) return "active";
+    if (["pending", "confirming", "waiting", "unpaid", ""].includes(st)) return "pending";
     if (["cancelled", "canceled", "rejected", "failed", "refunded", "expired"].includes(st)) return "cancelled";
     return "pending";
 }
@@ -99,6 +114,92 @@ function isUserAccountBooking(item, usersMap, adminUser) {
         return false;
     }
     return true;
+}
+
+function renderPendingNotifications(bookings, usersMap, adminUser) {
+    const listEl = document.getElementById("notifPendingList");
+    const badgeEl = document.getElementById("notifBadge");
+    const subEl = document.getElementById("notifSubCount");
+    if (!listEl) return;
+
+    const pendingList = (Array.isArray(bookings) ? bookings : [])
+        .filter((item) => isUserAccountBooking(item, usersMap, adminUser))
+        .filter((item) => classifyStatus(item) === "pending")
+        .sort((a, b) => {
+            const tA = new Date(a.created_at || 0).getTime() || Number(a.booking_id ?? a.id ?? 0);
+            const tB = new Date(b.created_at || 0).getTime() || Number(b.booking_id ?? b.id ?? 0);
+            return tB - tA;
+        });
+
+    if (badgeEl) {
+        if (pendingList.length > 0) {
+            badgeEl.textContent = pendingList.length > 99 ? "99+" : String(pendingList.length);
+            badgeEl.style.display = "inline-block";
+        } else {
+            badgeEl.style.display = "none";
+        }
+    }
+
+    if (subEl) {
+        subEl.textContent = `${pendingList.length} đơn đang chờ`;
+    }
+
+    if (pendingList.length === 0) {
+        listEl.innerHTML = `<div class="notif-empty">Hiện không có đơn đặt phòng nào chờ xác nhận.</div>`;
+        return;
+    }
+
+    listEl.innerHTML = pendingList.slice(0, 8).map((item) => {
+        const id = item.booking_id ?? item.id ?? item.booking_code;
+        const code = item.booking_code || `#${id}`;
+        const uid = item.user_id ?? item.customer_id ?? null;
+        const mapped = uid != null && uid !== "" ? usersMap.get(String(uid)) : null;
+        const customer = item.customer_full_name || item.contact_name || mapped?.name || item.customer_username || "Khách hàng";
+        const roomName = item.room_name || "Phòng Sunrise";
+        const amount = formatVND(item.total_amount ?? item.totalPrice ?? 0);
+        const dates = `${formatShortDate(item.check_in)} - ${formatShortDate(item.check_out)}`;
+
+        return `
+            <div class="notif-item">
+                <div class="notif-item-top">
+                    <strong>${escapeHtml(customer)} &middot; ${escapeHtml(code)}</strong>
+                    <strong class="notif-item-amount">${escapeHtml(amount)}</strong>
+                </div>
+                <div class="notif-item-meta">${escapeHtml(roomName)} (${escapeHtml(dates)})</div>
+                <div class="notif-item-actions">
+                    <button type="button" class="notif-btn-confirm" data-notif-act="confirm" data-id="${escapeHtml(id)}">Xác nhận</button>
+                    <button type="button" class="notif-btn-cancel" data-notif-act="cancel" data-id="${escapeHtml(id)}">Hủy</button>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+async function handleNotifBookingAction(bookingId, action) {
+    const token = getToken();
+    if (!token || !bookingId) return;
+
+    const reqCfg = action === "confirm"
+        ? { url: `${API_BASE_URL}/bookings/${bookingId}/confirm`, method: "POST" }
+        : { url: `${API_BASE_URL}/bookings/${bookingId}/cancel`, method: "PUT" };
+
+    try {
+        const res = await fetch(reqCfg.url, {
+            method: reqCfg.method,
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${token}`
+            }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+            alert(data.message || "Không thể xử lý đơn đặt phòng.");
+            return;
+        }
+        await syncAllData();
+    } catch {
+        alert("Lỗi kết nối đến máy chủ.");
+    }
 }
 
 function renderRecentBookings(bookings, usersMap, adminUser) {
@@ -153,8 +254,8 @@ function renderRecentBookings(bookings, usersMap, adminUser) {
         return `
             <div class="recent-row">
                 <div>
-                    <h5>${name}</h5>
-                    <p>${infoSub}</p>
+                    <h5>${escapeHtml(name)}</h5>
+                    <p>${escapeHtml(infoSub)}</p>
                 </div>
                 <span class="status-badge ${st.cls}">${st.text}</span>
                 <strong>${formatVND(amt)}</strong>
@@ -335,6 +436,7 @@ function updateDashboardView() {
     document.getElementById("ringCheckIn")?.style.setProperty("--pct", `${pctIn}%`);
     document.getElementById("ringCheckOut")?.style.setProperty("--pct", `${pctOut}%`);
 
+    renderPendingNotifications(list, cachedUsersMap, cachedAdmin);
     renderTrendChart(list);
     renderHeatmap(list);
     renderRecentBookings(list, cachedUsersMap, cachedAdmin);
@@ -434,6 +536,57 @@ async function syncAllData() {
     updateDashboardView();
 }
 
+function setNotificationOpen(open) {
+    const drop = document.getElementById("notifDropdown");
+    if (!drop) return;
+    drop.classList.toggle("is-open", Boolean(open));
+}
+
+function bindNotificationEvents() {
+    const wrap = document.getElementById("notifWrap");
+    const bell = document.getElementById("btnNotifBell");
+    const drop = document.getElementById("notifDropdown");
+    const refresh = document.getElementById("btnRefreshNotif");
+    const list = document.getElementById("notifPendingList");
+
+    bell?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!drop) return;
+        const willOpen = !drop.classList.contains("is-open");
+        setNotificationOpen(willOpen);
+        if (willOpen) {
+            renderPendingNotifications(cachedBookings, cachedUsersMap, cachedAdmin);
+        }
+    });
+
+    document.addEventListener("click", (e) => {
+        if (!wrap || !drop || !drop.classList.contains("is-open")) return;
+        if (!wrap.contains(e.target)) {
+            setNotificationOpen(false);
+        }
+    });
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+            setNotificationOpen(false);
+        }
+    });
+
+    refresh?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        syncAllData();
+    });
+
+    list?.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-notif-act][data-id]");
+        if (!btn) return;
+        e.stopPropagation();
+        handleNotifBookingAction(btn.dataset.id, btn.dataset.notifAct);
+    });
+}
+
 function logoutAdmin(e) {
     if (e) e.preventDefault();
     if (confirm("Bạn có chắc chắn muốn đăng xuất?")) {
@@ -444,6 +597,7 @@ function logoutAdmin(e) {
 }
 
 document.addEventListener("DOMContentLoaded", function () {
+    bindNotificationEvents();
     document.getElementById("btnLogout")?.addEventListener("click", logoutAdmin);
     document.getElementById("chartPeriodSelect")?.addEventListener("change", () => renderTrendChart(cachedBookings));
     document.getElementById("quickSearchInput")?.addEventListener("input", function () {
@@ -467,4 +621,5 @@ document.addEventListener("DOMContentLoaded", function () {
     cachedAdmin = user;
     renderHeader(user);
     syncAllData();
+    setInterval(syncAllData, 30000);
 });
