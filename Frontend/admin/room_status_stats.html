@@ -72,7 +72,7 @@
         <main class="rs-container">
             <!-- 5 THẺ CHỈ SỐ: TỔNG PHÒNG, ĐANG TRỐNG, ĐANG CÓ KHÁCH, ĐANG BẢO TRÌ, TỶ LỆ LẤP ĐẦY -->
             <section class="rs-kpi-5">
-                <div class="rs-card rs-kpi-box" data-status="all">
+                <div class="rs-card rs-kpi-box active" data-status="all">
                     <div class="kpi-top">
                         <span>Tổng số phòng</span>
                         <i class="fa-solid fa-building ico-purple"></i>
@@ -108,7 +108,7 @@
                     <small id="noteMaintenanceRooms">Đang sửa chữa / bảo dưỡng</small>
                 </div>
 
-                <div class="rs-card rs-kpi-box occupancy-card" data-status="occupied">
+                <div class="rs-card rs-kpi-box occupancy-card">
                     <div class="kpi-top">
                         <span>Tỷ lệ lấp đầy</span>
                         <i class="fa-solid fa-percent ico-blue"></i>
@@ -185,6 +185,36 @@
 
                 <div class="rooms-card-grid" id="roomsInventoryGrid">
                     <p class="empty-msg">Đang tải danh sách phòng...</p>
+                </div>
+            </section>
+
+            <!-- LỊCH SỬ TRẢ PHÒNG -->
+            <section class="rs-card" id="checkoutHistorySection">
+                <div class="card-head" style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+                    <div>
+                        <h3>Lịch sử trả phòng</h3>
+                        <small>Ghi nhận các phòng đã trả trên trình duyệt này</small>
+                    </div>
+                    <button type="button" id="btnClearCheckoutHistory" style="padding:6px 12px; font-size:12px; border:1px solid #e5e7eb; background:#fff; color:#6b7280; border-radius:8px; cursor:pointer;">
+                        Xóa lịch sử
+                    </button>
+                </div>
+
+                <div class="table-wrap">
+                    <table class="rs-table">
+                        <thead>
+                            <tr>
+                                <th>Thời gian trả</th>
+                                <th>Số phòng</th>
+                                <th>Loại phòng</th>
+                                <th>Tên khách</th>
+                                <th>Người thực hiện</th>
+                            </tr>
+                        </thead>
+                        <tbody id="checkoutHistoryBody">
+                            <tr><td colspan="5" class="empty-row">Chưa có lịch sử trả phòng nào.</td></tr>
+                        </tbody>
+                    </table>
                 </div>
             </section>
         </main>

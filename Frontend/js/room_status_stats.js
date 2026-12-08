@@ -1,8 +1,8 @@
-
-
 const API_BASE_URL = "http://localhost:5000/api";
 const LOGIN_PAGE_URL = "../../login.html";
 const USER_HOME_URL = "../../index.html";
+const CHECKOUT_HISTORY_KEY = "sunriseCheckoutHistory";
+const CHECKED_OUT_ROOMS_KEY = "sunriseCheckedOutRooms";
 
 const DEFAULT_ROOM_TYPES = [
     { type_id: 1, type_name: "Standard", base_price: 500000, area_m2: 25, count: 30, prefix: "STD", floor: 1 },
@@ -26,6 +26,8 @@ let filterType = "all";
 let searchKeyword = "";
 
 const manualGuestByRoomKey = safeParseJSON("sunriseManualRoomGuests", {});
+let checkoutHistory = safeParseJSON(CHECKOUT_HISTORY_KEY, []);
+let checkedOutRooms = safeParseJSON(CHECKED_OUT_ROOMS_KEY, {});
 
 function saveManualGuests() {
     try {
@@ -33,10 +35,48 @@ function saveManualGuests() {
     } catch {}
 }
 
+function saveCheckoutHistory() {
+    try {
+        localStorage.setItem(CHECKOUT_HISTORY_KEY, JSON.stringify(checkoutHistory));
+    } catch {}
+}
+
+function saveCheckedOutRooms() {
+    try {
+        localStorage.setItem(CHECKED_OUT_ROOMS_KEY, JSON.stringify(checkedOutRooms));
+    } catch {}
+}
+
+function getRoomKeys(room) {
+    const idKey = room?.room_id && !room._isFallback ? `id:${room.room_id}` : "";
+    const numKey = room?.room_number ? `num:${normalizeText(room.room_number)}` : "";
+    return { idKey, numKey };
+}
+
+function getCheckedOutTimestamp(room) {
+    const { idKey, numKey } = getRoomKeys(room);
+    return Math.max(
+        Number(idKey ? checkedOutRooms[idKey] : 0) || 0,
+        Number(numKey ? checkedOutRooms[numKey] : 0) || 0
+    );
+}
+
+function markRoomCheckedOut(roomId, roomNumber) {
+    const now = Date.now();
+    if (roomId) checkedOutRooms[`id:${roomId}`] = now;
+    if (roomNumber) checkedOutRooms[`num:${normalizeText(roomNumber)}`] = now;
+    saveCheckedOutRooms();
+}
+
+function unmarkRoomCheckedOut(roomId, roomNumber) {
+    if (roomId) delete checkedOutRooms[`id:${roomId}`];
+    if (roomNumber) delete checkedOutRooms[`num:${normalizeText(roomNumber)}`];
+    saveCheckedOutRooms();
+}
+
 function getRoomManualKey(room) {
-    if (room?.room_id && !room._isFallback) return `id:${room.room_id}`;
-    if (room?.room_number) return `num:${normalizeText(room.room_number)}`;
-    return "";
+    const { idKey, numKey } = getRoomKeys(room);
+    return idKey || numKey || "";
 }
 
 function setText(id, text) {
@@ -73,6 +113,18 @@ function isAdmin(user) {
 function formatVND(val) {
     const n = Number(val);
     return (Number.isFinite(n) ? Math.round(n) : 0).toLocaleString("vi-VN") + "đ";
+}
+
+function formatDateTimeVN(isoStr) {
+    const d = isoStr ? new Date(isoStr) : new Date();
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleString("vi-VN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+    });
 }
 
 function escapeHtml(str) {
@@ -132,19 +184,36 @@ function isActiveBooking(b) {
     return ["checked_in", "paid", "confirmed", "active", "in_use"].includes(st);
 }
 
+function isBookingCheckedOut(b) {
+    const rId = b?.room_id != null && String(b.room_id).trim() !== "" ? Number(b.room_id) : null;
+    const idTs = rId ? (Number(checkedOutRooms[`id:${rId}`]) || 0) : 0;
+
+    const nums = String(b?.room_number || "")
+        .split(",")
+        .map((s) => normalizeText(s))
+        .filter(Boolean);
+
+    const numTs = nums.reduce((maxVal, code) => {
+        const t = Number(checkedOutRooms[`num:${code}`]) || 0;
+        return t > maxVal ? t : maxVal;
+    }, 0);
+
+    return Math.max(idTs, numTs) > 0;
+}
+
 function computeRoomStates(rooms, bookings) {
     const activeRooms = (Array.isArray(rooms) && rooms.length > 0 ? rooms : buildFallbackRooms())
         .filter((r) => !r.is_deleted);
 
     const activeBookings = (Array.isArray(bookings) ? bookings : [])
-        .filter(isActiveBooking)
+        .filter((b) => isActiveBooking(b) && !isBookingCheckedOut(b))
         .sort((a, b) => Number(a.booking_id || 0) - Number(b.booking_id || 0));
 
     const guestByRoomId = new Map();
     const guestByRoomNumber = new Map();
 
     activeBookings.forEach((b) => {
-        const guestName = b.guest_name || b.customer_full_name || b.contact_name || b.customer_name || "";
+        const guestName = b.guest_name || b.customer_full_name || b.contact_name || b.customer_name || "Khách đặt phòng";
         if (b.room_id != null && String(b.room_id).trim() !== "") {
             guestByRoomId.set(Number(b.room_id), guestName);
         }
@@ -164,6 +233,15 @@ function computeRoomStates(rooms, bookings) {
         const rawStatus = normalizeText(r.status || "available");
         const manualKey = getRoomManualKey(r);
         const manualGuest = manualKey ? (manualGuestByRoomKey[manualKey] || "") : "";
+        const checkedOutTs = getCheckedOutTimestamp(r);
+
+        const bookingGuest =
+            guestByRoomId.get(Number(r.room_id)) ||
+            guestByRoomNumber.get(normalizeText(r.room_number)) ||
+            "";
+
+        const hasActiveBooking = Boolean(bookingGuest);
+        const isManualOccupied = Boolean(manualGuest);
 
         let computedStatus = "available";
         let statusLabel = "Đang trống";
@@ -171,7 +249,16 @@ function computeRoomStates(rooms, bookings) {
         if (rawStatus === "maintenance" || rawStatus === "đang bảo trì") {
             computedStatus = "maintenance";
             statusLabel = "Đang bảo trì";
-        } else if (rawStatus === "occupied" || rawStatus === "booked" || rawStatus === "đang có khách") {
+        } else if (checkedOutTs > 0 && !isManualOccupied) {
+            computedStatus = "available";
+            statusLabel = "Đang trống";
+        } else if (
+            rawStatus === "occupied" ||
+            rawStatus === "booked" ||
+            rawStatus === "đang có khách" ||
+            hasActiveBooking ||
+            isManualOccupied
+        ) {
             computedStatus = "occupied";
             statusLabel = "Đang có khách";
         }
@@ -180,8 +267,7 @@ function computeRoomStates(rooms, bookings) {
         if (computedStatus === "occupied") {
             guestName =
                 manualGuest ||
-                guestByRoomId.get(Number(r.room_id)) ||
-                guestByRoomNumber.get(normalizeText(r.room_number)) ||
+                bookingGuest ||
                 r.guest_name ||
                 "Khách đặt trực tiếp";
         }
@@ -318,9 +404,14 @@ function syncActiveFilterUI() {
         btn.classList.toggle("active", (btn.dataset.status || "all") === filterStatus);
     });
     document.querySelectorAll(".rs-kpi-box[data-status]").forEach((box) => {
-        const st = box.dataset.status || "all";
-        box.classList.toggle("active", filterStatus !== "all" && st === filterStatus);
+        box.classList.toggle("active", (box.dataset.status || "all") === filterStatus);
     });
+}
+
+function applyStatusFilter(nextStatus) {
+    filterStatus = nextStatus || "all";
+    syncActiveFilterUI();
+    renderRoomsGrid(computeRoomStates(cachedRooms, cachedBookings));
 }
 
 function getFilteredRooms(items) {
@@ -424,6 +515,122 @@ function closeRoomModal() {
     if (modal) modal.style.display = "none";
 }
 
+function recordCheckoutHistory(room, guestNameOverride = "") {
+    if (!room) return;
+    const currentUser = getCurrentUser();
+    const entry = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        checked_out_at: new Date().toISOString(),
+        room_number: String(room.room_number || `P-${room.room_id || ""}`).trim().toUpperCase(),
+        type_name: room.type_name || room.room_type || "Standard",
+        guest_name: (guestNameOverride || room.guest_name || "Khách đặt trực tiếp").trim(),
+        staff_name: currentUser?.full_name || "Quản trị viên"
+    };
+
+    checkoutHistory = [entry, ...(Array.isArray(checkoutHistory) ? checkoutHistory : [])].slice(0, 100);
+    saveCheckoutHistory();
+}
+
+function renderCheckoutHistory() {
+    const tbody = document.getElementById("checkoutHistoryBody");
+    if (!tbody) return;
+
+    if (!Array.isArray(checkoutHistory) || checkoutHistory.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-row">Chưa có lịch sử trả phòng nào.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = checkoutHistory.map((item) => `
+        <tr>
+            <td>${escapeHtml(formatDateTimeVN(item.checked_out_at))}</td>
+            <td><strong>${escapeHtml(item.room_number)}</strong></td>
+            <td>${escapeHtml(item.type_name)}</td>
+            <td>${escapeHtml(item.guest_name)}</td>
+            <td>${escapeHtml(item.staff_name)}</td>
+        </tr>
+    `).join("");
+}
+
+function clearRoomOccupancyLocalState(roomId, roomNumber) {
+    const idKey = roomId ? `id:${roomId}` : "";
+    const numKey = roomNumber ? `num:${normalizeText(roomNumber)}` : "";
+
+    if (idKey) delete manualGuestByRoomKey[idKey];
+    if (numKey) delete manualGuestByRoomKey[numKey];
+    saveManualGuests();
+    markRoomCheckedOut(roomId, roomNumber);
+
+    cachedBookings = (Array.isArray(cachedBookings) ? cachedBookings : []).map((b) => {
+        const sameId = roomId && Number(b.room_id) === Number(roomId);
+        const sameNum = roomNumber && String(b.room_number || "")
+            .split(",")
+            .map((s) => normalizeText(s))
+            .includes(normalizeText(roomNumber));
+        if (sameId || sameNum) {
+            return { ...b, room_id: null, room_number: null, booking_status: "checked_out", status: "checked_out" };
+        }
+        return b;
+    });
+}
+
+async function handleCheckoutRoom(room) {
+    if (!room) return;
+    const roomLabel = room.room_number || `P-${room.room_id}`;
+    const ok = confirm(`Xác nhận trả phòng ${roomLabel} và chuyển về trạng thái Đang trống?`);
+    if (!ok) return;
+
+    const token = getToken();
+    const roomId = !room._isFallback && room.room_id ? String(room.room_id) : "";
+    const roomNumberClean = String(room.room_number || "").trim().toUpperCase();
+
+    if (roomId && token) {
+        const inferredTypeId = room.type_id || TYPE_NAME_TO_ID[normalizeText(room.type_name)] || 1;
+        try {
+            const res = await fetch(`${API_BASE_URL}/rooms/${roomId}`, {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    type_id: inferredTypeId,
+                    room_number: roomNumberClean,
+                    floor_number: room.floor_number ?? "",
+                    status: "available",
+                    price_override: room.price_override ?? "",
+                    description: room.description || ""
+                })
+            });
+            const data = await res.json();
+            if (!res.ok || data.success === false) {
+                alert(data.message || "Không thể cập nhật trả phòng trên máy chủ.");
+                return;
+            }
+        } catch (err) {
+            console.error(err);
+            alert("Lỗi kết nối tới máy chủ khi trả phòng.");
+            return;
+        }
+    }
+
+    recordCheckoutHistory(room, room.guest_name);
+    clearRoomOccupancyLocalState(roomId, roomNumberClean);
+
+    cachedRooms = (Array.isArray(cachedRooms) ? cachedRooms : []).map((r) => {
+        const matchRoom = (roomId && Number(r.room_id) === Number(roomId)) ||
+            (!roomId && normalizeText(r.room_number) === normalizeText(roomNumberClean));
+        if (!matchRoom) return r;
+        return {
+            ...r,
+            status: "available",
+            guest_name: ""
+        };
+    });
+
+    updateRoomStatusView();
+    alert(`Đã trả phòng ${roomLabel}.`);
+}
+
 async function submitRoomCrudForm(e) {
     e.preventDefault();
     const token = getToken();
@@ -473,26 +680,21 @@ async function submitRoomCrudForm(e) {
         const numKey = roomNumberClean ? `num:${normalizeText(roomNumberClean)}` : "";
 
         if (statusVal !== "occupied") {
-            delete manualGuestByRoomKey[idKey];
-            if (numKey) delete manualGuestByRoomKey[numKey];
-
-            cachedBookings = (Array.isArray(cachedBookings) ? cachedBookings : []).map((b) => {
-                const sameId = Number(b.room_id) === Number(roomId);
-                const sameNum = roomNumberClean && String(b.room_number || "")
-                    .split(",")
-                    .map((s) => normalizeText(s))
-                    .includes(normalizeText(roomNumberClean));
-                if (sameId || sameNum) {
-                    return { ...b, room_id: null, room_number: null };
-                }
-                return b;
-            });
+            const prevRoom = (Array.isArray(cachedRooms) ? cachedRooms : []).find(
+                (r) => Number(r.room_id) === Number(roomId)
+            );
+            const prevComputed = computeRoomStates(prevRoom ? [prevRoom] : [], cachedBookings)[0];
+            if (prevComputed?.computedStatus === "occupied") {
+                recordCheckoutHistory(prevComputed, prevComputed.guest_name);
+            }
+            clearRoomOccupancyLocalState(roomId, roomNumberClean);
         } else {
+            unmarkRoomCheckedOut(roomId, roomNumberClean);
             const labelGuest = guestInputVal || "Khách đặt trực tiếp";
             manualGuestByRoomKey[idKey] = labelGuest;
             if (numKey) manualGuestByRoomKey[numKey] = labelGuest;
+            saveManualGuests();
         }
-        saveManualGuests();
 
         const serverRoom = data.data && typeof data.data === "object" ? data.data : null;
         cachedRooms = (Array.isArray(cachedRooms) ? cachedRooms : []).map((r) => {
@@ -546,6 +748,9 @@ function renderRoomsGrid(items) {
         const guestLine = r.guest_name
             ? `<div class="rm-guest"><i class="fa-regular fa-user"></i> ${escapeHtml(r.guest_name)}</div>`
             : "";
+        const checkoutBtn = r.computedStatus === "occupied"
+            ? `<button type="button" class="btn-checkout-room" data-idx="${idx}" style="padding:4px 10px; font-size:12px; border:1px solid #10b981; color:#047857; background:#ecfdf5; border-radius:6px; cursor:pointer; font-weight:600;">Trả phòng</button>`
+            : "";
 
         return `
             <div class="room-tile ${statusClassMap[r.computedStatus] || ""}" data-idx="${idx}">
@@ -560,11 +765,20 @@ function renderRoomsGrid(items) {
                 </div>
                 ${guestLine}
                 <div class="rm-actions" style="display:flex; gap:6px; margin-top:10px; justify-content:flex-end;">
+                    ${checkoutBtn}
                     <button type="button" class="btn-edit-room" data-idx="${idx}" style="padding:4px 10px; font-size:12px; border:1px solid #cbd5e1; background:#fff; border-radius:6px; cursor:pointer;">Sửa</button>
                 </div>
             </div>
         `;
     }).join("");
+
+    grid.querySelectorAll(".btn-checkout-room").forEach((btn) => {
+        btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const room = filtered[Number(btn.dataset.idx)];
+            if (room) handleCheckoutRoom(room);
+        });
+    });
 
     grid.querySelectorAll(".btn-edit-room").forEach((btn) => {
         btn.addEventListener("click", (ev) => {
@@ -582,6 +796,7 @@ function updateRoomStatusView() {
     populateTypeFilterOptions(computed);
     syncActiveFilterUI();
     renderRoomsGrid(computed);
+    renderCheckoutHistory();
 }
 
 async function fetchArr(urls, headers, keys) {
@@ -684,24 +899,27 @@ document.addEventListener("DOMContentLoaded", function () {
 
     document.querySelectorAll("#roomStatusPills .sp-btn").forEach((btn) => {
         btn.addEventListener("click", function () {
-            filterStatus = this.dataset.status || "all";
-            syncActiveFilterUI();
-            renderRoomsGrid(computeRoomStates(cachedRooms, cachedBookings));
+            applyStatusFilter(this.dataset.status || "all");
         });
     });
 
     document.querySelectorAll(".rs-kpi-box[data-status]").forEach((box) => {
         box.addEventListener("click", function () {
-            const clicked = this.dataset.status || "all";
-            filterStatus = (filterStatus === clicked && clicked !== "all") ? "all" : clicked;
-            syncActiveFilterUI();
-            renderRoomsGrid(computeRoomStates(cachedRooms, cachedBookings));
+            applyStatusFilter(this.dataset.status || "all");
         });
     });
 
     document.getElementById("btnCloseRoomModal")?.addEventListener("click", closeRoomModal);
     document.getElementById("btnCancelRoomModal")?.addEventListener("click", closeRoomModal);
     document.getElementById("roomCrudForm")?.addEventListener("submit", submitRoomCrudForm);
+
+    document.getElementById("btnClearCheckoutHistory")?.addEventListener("click", function () {
+        if (!checkoutHistory.length) return;
+        if (!confirm("Xóa toàn bộ lịch sử trả phòng đang lưu?")) return;
+        checkoutHistory = [];
+        saveCheckoutHistory();
+        renderCheckoutHistory();
+    });
 
     syncRoomStatusData();
 });

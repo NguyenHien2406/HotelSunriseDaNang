@@ -203,9 +203,12 @@ body {
     gap: 14px;
 }
 
-.rs-kpi-box {
+.rs-kpi-box[data-status] {
     cursor: pointer;
-    transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.rs-kpi-box {
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .rs-kpi-box:hover {
@@ -213,6 +216,7 @@ body {
     border-color: #cbd5e1;
 }
 
+.rs-kpi-box.active,
 .rs-kpi-box.active-kpi {
     border-color: var(--purple);
     box-shadow: 0 0 0 2px rgba(99, 91, 255, 0.14);
@@ -411,7 +415,7 @@ body {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 14px;
+    gap: 10px;
 }
 
 .room-tile.is-occupied {
@@ -419,57 +423,62 @@ body {
     border-color: #ddd6fe;
 }
 
-.room-tile-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 12px;
-    color: var(--text-muted);
-}
-
-.st-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    display: inline-block;
-}
-
-.dot-avail { background: var(--green); }
-.dot-occ { background: var(--purple); }
-.dot-maint { background: var(--amber); }
-
-.room-number {
-    font-size: 24px;
-    font-weight: 700;
-    color: var(--text-main);
-    margin-top: 4px;
-}
-
-.room-foot {
+.rm-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    font-size: 12px;
 }
 
-.chip-maint {
+.rm-num {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.rm-badge {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: #f1f5f9;
+    color: var(--text-main);
+}
+
+.room-tile.is-available .rm-badge {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.room-tile.is-occupied .rm-badge {
+    background: #ede9fe;
+    color: var(--purple);
+}
+
+.room-tile.is-maintenance .rm-badge {
     background: #fef3c7;
     color: #b45309;
-    padding: 4px 8px;
-    border-radius: 6px;
-    font-weight: 600;
-    font-size: 11px;
 }
 
-.chip-avail {
+.rm-type {
+    font-size: 13px;
     color: var(--text-muted);
-    font-weight: 500;
 }
 
-.chip-occ {
-    color: var(--purple);
-    font-weight: 600;
+.rm-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+}
+
+.rm-guest {
+    font-size: 12.5px;
+    color: var(--text-main);
+    display: flex;
+    align-items: center;
+    gap: 6px;
 }
 
 .empty-msg {
